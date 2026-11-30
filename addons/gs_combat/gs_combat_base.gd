@@ -107,24 +107,24 @@ var bounds_cache: bool = true
 var sheet_thickness: Dictionary = {&"glass": 0.01, &"wood": 0.05, &"plastic": 0.02, &"cloth": 0.01, &"foliage": 0.02, &"metal": 0.015, &"fence": 0.02}
 
 ## entity id -> [GSHitboxSet].
-var _sets: Dictionary = {}
+var _sets: Dictionary[int, GSHitboxSet] = {}
 
 ## Flat list, rebuilt when [member _sets] changes. The trace walks this every shot and
 ## rebuilding a typed array per shot from a dictionary is measurable at 64 Hz.
 var _set_list: Array[GSHitboxSet] = []
 
 ## entity id -> [GSHealth].
-var _healths: Dictionary = {}
+var _healths: Dictionary[int, GSHealth] = {}
 
 ## Shot rate, keyed by attacker; [GSRateLimiter] keys and evicts its own buckets.
 var _shot_limiter: GSRateLimiter = null
 
 ## owner node instance id -> entity id, kept at registration so a pellet does not walk
 ## every registration.
-var _owner_ids: Dictionary = {}
+var _owner_ids: Dictionary[int, int] = {}
 
 ## Where the server believes each entity is, for origin validation. Optional.
-var _origins: Dictionary = {}
+var _origins: Dictionary[int, Vector3] = {}
 
 var _registered_name: StringName = &""
 var _shots_resolved: int = 0

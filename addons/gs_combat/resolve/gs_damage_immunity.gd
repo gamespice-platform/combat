@@ -6,7 +6,8 @@ extends RefCounted
 
 const ALL := &"all"
 
-var _by_entity: Dictionary = {}
+var _by_entity: Dictionary[int, Dictionary] = {}
+const _NO_KINDS: Dictionary[StringName, bool] = {}
 
 
 ## Replaces [param entity]'s immunities with [param kinds]; an empty list clears them.
@@ -14,7 +15,7 @@ func set_immune(entity: int, kinds: Array) -> void:
 	if kinds.is_empty():
 		_by_entity.erase(entity)
 		return
-	var set := {}
+	var set: Dictionary[StringName, bool] = {}
 	for k: Variant in kinds:
 		set[StringName(str(k))] = true
 	_by_entity[entity] = set
@@ -25,9 +26,7 @@ func clear(entity: int) -> void:
 
 
 func is_immune(entity: int, kind: StringName) -> bool:
-	var set: Variant = _by_entity.get(entity)
-	if set == null:
-		return false
+	var set: Dictionary[StringName, bool] = _by_entity.get(entity, _NO_KINDS)
 	return set.has(kind) or set.has(ALL)
 
 

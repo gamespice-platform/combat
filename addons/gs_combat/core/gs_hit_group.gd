@@ -25,7 +25,7 @@ const KNEE := &"knee"
 ## hitboxes at all. Multiplier 1.0 by construction — see [method multiplier].
 const GENERIC := &"generic"
 
-var _multipliers: Dictionary = {}
+var _multipliers: Dictionary[StringName, float] = {}
 
 
 static func defaults() -> GSHitGroup:
