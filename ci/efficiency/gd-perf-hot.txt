@@ -8,3 +8,5 @@ addons/gs_combat/resolve/*.gd
 addons/gs_combat/net/*.gd
 # Run once (cvar/spec tables, config parsing, save/restore, descriptions), not per tick:
 cold+: ^(from_.*|describe.*|specs|cvar_specs|_absorb_specs|set_cvar|follow_cvars|validate.*|presets|properties|standard_pair|restore|_restore_.*|to_config|parse_.*|_parse_.*|find_spot)$
+# Per entity at spawn or when a class profile applies, per refused registration, a factory, a query for tools and tests:
+cold+: ^(set_immune|kinds_of|apply_dict|for_world|_refuse_registration)$

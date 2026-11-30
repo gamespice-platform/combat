@@ -62,7 +62,7 @@ func resolve(damage: GSDamage) -> GSDamage:
 		return damage
 
 	if immunity != null and immunity.is_immune(damage.victim, type.id):
-		damage.refuse("immune to %s" % type.id)
+		damage.refuse("immune to %s" % type.id)  # perf-lint: allow string_build refusal path only
 		return damage
 
 	if damage.is_self_damage():
@@ -70,7 +70,7 @@ func resolve(damage: GSDamage) -> GSDamage:
 			damage.refuse("self damage is off")
 			return damage
 		damage.scale_by(type.self_scale, "self")
-	elif not damage.context.get(&"ignores_teams", false) and _same_team(damage.attacker, damage.victim):
+	elif not damage.context.get(&"ignores_teams", false) and _same_team(damage.attacker, damage.victim):  # perf-lint: allow dynamic_call context is a Dictionary: a hash lookup
 		if not rules.friendly_fire:
 			damage.refuse("friendly fire is off")
 			return damage
@@ -88,7 +88,7 @@ func resolve(damage: GSDamage) -> GSDamage:
 		damage.scale_by(rules.critical_scale, "critical")
 
 	if adjust.is_valid():
-		adjust.call(damage)
+		adjust.call(damage)  # perf-lint: allow dynamic_call the game's injected adjust hook, once per damage
 
 		if damage.refused:
 			return damage
@@ -97,7 +97,7 @@ func resolve(damage: GSDamage) -> GSDamage:
 		damage.scale_by(rules.maximum / damage.amount, "clamp")
 
 	if rules.minimum > 0.0 and damage.amount < rules.minimum:
-		damage.refuse("below the minimum of %.1f" % rules.minimum)
+		damage.refuse("below the minimum of %.1f" % rules.minimum)  # perf-lint: allow string_build refusal path only
 
 	return damage
 
@@ -119,7 +119,7 @@ func is_critical(damage: GSDamage) -> bool:
 
 ## A number in [0, 1) that is a function of the hit and nothing else.
 static func critical_roll(damage: GSDamage) -> float:
-	var key := "%d|%d|%d|%s" % [damage.attacker, damage.victim, damage.tick, damage.weapon_id]
+	var key := "%d|%d|%d|%s" % [damage.attacker, damage.victim, damage.tick, damage.weapon_id]  # perf-lint: allow string_build the roll is the hash of this exact text (same on every build); only when criticals are on
 	# The text's own hash, not hash() of an Array: a String's hash is its characters, which
 	# is the same on every build of the engine the family runs.
 	return float(key.hash() & 0xFFFFFF) / float(0x1000000)
@@ -173,8 +173,8 @@ func _same_team(a: int, b: int) -> bool:
 	if not team_of.is_valid():
 		return false
 
-	var team_a: Variant = team_of.call(a)
-	var team_b: Variant = team_of.call(b)
+	var team_a: Variant = team_of.call(a)  # perf-lint: allow dynamic_call the game's injected team lookup
+	var team_b: Variant = team_of.call(b)  # perf-lint: allow dynamic_call the game's injected team lookup
 
 	if typeof(team_a) != TYPE_INT or typeof(team_b) != TYPE_INT:
 		return false

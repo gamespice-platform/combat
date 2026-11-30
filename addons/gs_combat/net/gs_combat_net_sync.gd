@@ -121,9 +121,9 @@ static func pull(health: GSHealth, target: Object) -> void:
 
 	# Ceil rather than round: a player on 0.4 health is alive, and rounding that to
 	# zero shows a corpse's health bar on someone who is still shooting back.
-	target.set(&"net_health", clampi(int(ceil(health.health)), 0, (1 << HEALTH_BITS) - 1))
-	target.set(&"net_armour", clampi(int(ceil(health.armour)), 0, (1 << HEALTH_BITS) - 1))
-	target.set(&"net_alive", health.alive)
+	target.set(&"net_health", clampi(int(ceil(health.health)), 0, (1 << HEALTH_BITS) - 1))  # perf-lint: allow dynamic_call the game's entity, duck-typed: combat names no class outside GameSpice Core
+	target.set(&"net_armour", clampi(int(ceil(health.armour)), 0, (1 << HEALTH_BITS) - 1))  # perf-lint: allow dynamic_call the game's entity, duck-typed: combat names no class outside GameSpice Core
+	target.set(&"net_alive", health.alive)  # perf-lint: allow dynamic_call the game's entity, duck-typed: combat names no class outside GameSpice Core
 
 
 ## Copies received state back into the simulation, on a peer that is not authoritative.
@@ -135,9 +135,9 @@ static func push(source: Object, health: GSHealth) -> void:
 	if source == null or health == null:
 		return
 
-	health.health = float(source.get(&"net_health"))
-	health.armour = float(source.get(&"net_armour"))
-	health.alive = bool(source.get(&"net_alive"))
+	health.health = float(source.get(&"net_health"))  # perf-lint: allow dynamic_call the game's entity, duck-typed: combat names no class outside GameSpice Core
+	health.armour = float(source.get(&"net_armour"))  # perf-lint: allow dynamic_call the game's entity, duck-typed: combat names no class outside GameSpice Core
+	health.alive = bool(source.get(&"net_alive"))  # perf-lint: allow dynamic_call the game's entity, duck-typed: combat names no class outside GameSpice Core
 
 
 ## Bits one fighter's health costs. For a bandwidth estimate.
