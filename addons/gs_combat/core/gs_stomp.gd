@@ -9,7 +9,7 @@ const CHANNEL := "combat.stomp"
 var rules: GSStompRules = GSStompRules.new()
 
 var stomps: int = 0
-var _last_tick: Dictionary = {}
+var _last_tick: Dictionary[int, int] = {}
 
 
 ## The id of the victim [param attacker] stomps this tick, or 0. [param fall_speed] is the downward speed (m/s, positive)
@@ -55,7 +55,8 @@ func find(attacker: int, feet: Vector3, radius: float, fall_speed: float, attack
 	if best != 0:
 		_last_tick[attacker] = tick
 		stomps += 1
-		GSLog.debug(CHANNEL, "stomp", {"attacker": attacker, "victim": best, "fall_speed": fall_speed})
+		if GSLog.enabled(GSLog.Level.DEBUG, CHANNEL):
+			GSLog.debug(CHANNEL, "stomp", {"attacker": attacker, "victim": best, "fall_speed": fall_speed})  # perf-lint: allow alloc a stomp only, behind GSLog.enabled
 
 	return best
 

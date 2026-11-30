@@ -45,6 +45,8 @@ var target_id: int = -1
 var _ready_at: float = 0.0
 ## The "no decision" / "no candidate" result: shared and read-only (callers only test is_empty()).
 const _NONE := {}
+## The fire decision [method step] returns, refilled each time it fires (no dictionary per shot).
+var _fire: Dictionary[String, Variant] = {}
 
 
 func _init(p_position: Vector3 = Vector3.ZERO, p_now: float = 0.0, p_yaw: float = 0.0) -> void:
@@ -70,6 +72,7 @@ func seconds_left(now: float) -> float:
 ## One decision. [param candidates] are dictionaries `{id: int, at: Vector3}` (the point to hit);
 ## [param can_see] is `func(from: Vector3, to: Vector3) -> bool`. Returns an empty (read-only) dictionary or
 ## `{"fire": candidate, "from": muzzle, "to": point}`; the sentry has already spent the round.
+## The fire dictionary is this sentry's own and is refilled by the next firing [method step]: read it before stepping again.
 func step(delta: float, now: float, candidates: Array, can_see: Callable) -> Dictionary:
 	if expired(now):
 		return _NONE
@@ -101,7 +104,10 @@ func step(delta: float, now: float, candidates: Array, can_see: Callable) -> Dic
 	if ammo > 0:
 		ammo -= 1
 
-	return {"fire": held, "from": muzzle(), "to": held["at"]}
+	_fire["fire"] = held
+	_fire["from"] = muzzle()
+	_fire["to"] = held["at"]
+	return _fire
 
 
 func describe() -> Dictionary:
@@ -111,7 +117,7 @@ func describe() -> Dictionary:
 
 func _usable(c: Dictionary, can_see: Callable) -> bool:
 	var d := (c["at"] as Vector3).distance_to(muzzle())
-	return d <= reach and d >= min_range and bool(can_see.call(muzzle(), c["at"]))
+	return d <= reach and d >= min_range and bool(can_see.call(muzzle(), c["at"]))  # perf-lint: allow dynamic_call the game's injected line-of-sight test
 
 
 func _pick(candidates: Array, can_see: Callable) -> Dictionary:

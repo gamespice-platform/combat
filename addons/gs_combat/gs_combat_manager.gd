@@ -225,11 +225,8 @@ func _correct_origin(shot: GSShot) -> void:
 	if error <= config.max_origin_error:
 		return
 
-	GSLog.debug(
-		CHANNEL,
-		"shot origin relocated",
-		{"entity": shot.attacker, "error": error}
-	)
+	if GSLog.enabled(GSLog.Level.DEBUG, CHANNEL):
+		GSLog.debug(CHANNEL, "shot origin relocated", {"entity": shot.attacker, "error": error})  # perf-lint: allow alloc relocated shots only, behind GSLog.enabled
 	shot.origin = believed
 
 
@@ -243,14 +240,14 @@ func _begin_rewind(shot: GSShot, view_tick: float) -> bool:
 	var oldest := float(shot.tick) - config.max_rewind_sec() * float(config.tick_rate)
 	var clamped := maxf(view_tick, oldest)
 
-	rewind_fn.call(clamped)
+	rewind_fn.call(clamped)  # perf-lint: allow dynamic_call the game's injected rewind, once per shot
 	_rewinds += 1
 	return true
 
 
 func _end_rewind(rewound: bool) -> void:
 	if rewound and restore_fn.is_valid():
-		restore_fn.call()
+		restore_fn.call()  # perf-lint: allow dynamic_call the game's injected restore, once per shot
 
 
 ## Returns the phase clock after the pellets (see [method _lap]).
@@ -295,7 +292,7 @@ func _trace_shot(shot: GSShot, lap: int = 0) -> int:
 
 
 ## One pellet: walls and (under [member penetration_players]) bodies it passes spend [param pen]'s power, damage falls with what is left.
-func _trace_pellet(shot: GSShot, pellet: int, type: GSDamageType, pen: GSPenetration, excluded: Array) -> void:
+func _trace_pellet(shot: GSShot, pellet: int, type: GSDamageType, pen: GSPenetration, excluded: Array) -> void:  # perf-lint: allow untyped_array passes the untyped exclusion list (sets and panes) to the tracer
 	_tracer.trace_pellet(shot, pellet, type, pen, excluded)
 
 
@@ -320,7 +317,7 @@ func _set_of(entity: Node) -> GSHitboxSet:
 ## Lives here, not in the trace or hitbox: only the manager has the attacker, the victim's id and the resolver's team_of together.
 ## Public for anything tracing outside [method resolve_shot]: pass the result as [member GSTrace.exclude] alongside the shooter.
 func pass_through_sets(shot: GSShot) -> Array[GSHitboxSet]:
-	var out: Array[GSHitboxSet] = []
+	var out: Array[GSHitboxSet] = []  # perf-lint: allow alloc public copy for outside tracers; the per-shot path appends into the reused list
 	_append_pass_through(shot, out)
 	return out
 
@@ -578,11 +575,11 @@ func _apply_damages(shot: GSShot) -> void:
 		if damage.refused:
 			continue
 
-		damage_applied.emit(damage)
+		damage_applied.emit(damage)  # perf-lint: allow emit_in_loop one signal per applied damage is the public contract (kill feed, scoreboard order)
 		_emit_limb_hit(damage)
 
 		if damage.lethal:
-			entity_killed.emit(damage.victim, damage)
+			entity_killed.emit(damage.victim, damage)  # perf-lint: allow emit_in_loop one signal per kill is the public contract
 
 		var back := resolver.reflection(damage)
 
@@ -592,14 +589,14 @@ func _apply_damages(shot: GSShot) -> void:
 
 ## The limb threshold for [param limb]: its own entry, else `default`, else 0.
 func limb_threshold(limb: StringName) -> float:
-	return float(limb_min_damage.get(String(limb), limb_min_damage.get(limb, limb_min_damage.get("default", 0.0))))
+	return float(limb_min_damage.get(String(limb), limb_min_damage.get(limb, limb_min_damage.get("default", 0.0))))  # perf-lint: allow dynamic_call limb_min_damage is a Dictionary (declared in the base): a hash lookup
 
 
 func _emit_limb_hit(damage: GSDamage) -> void:
 	if damage.limb == &"" or damage.amount < limb_threshold(damage.limb):
 		return
 
-	var entity: Node = damage.context.get("entity", null)
+	var entity: Node = damage.context.get("entity", null)  # perf-lint: allow dynamic_call hash lookup on GSDamage.context (a Dictionary), not a method call
 
 	if entity == null or not is_instance_valid(entity):
 		return
@@ -608,12 +605,12 @@ func _emit_limb_hit(damage: GSDamage) -> void:
 	limb_hit.emit(entity, damage.limb, damage.point, damage.amount, impulse)
 
 	if limb_target_fn.is_valid():
-		var target: Object = limb_target_fn.call(entity)
+		var target: Object = limb_target_fn.call(entity)  # perf-lint: allow dynamic_call the game's injected limb lookup, once per qualifying limb hit
 		# Prefer the tagged limb: re-resolving it from geometry can name another where hitboxes overlap.
-		if target != null and target.has_method(&"hit_limb"):
-			target.call(&"hit_limb", damage.limb, damage.point, damage.amount, impulse)
-		elif target != null and target.has_method(&"hit"):
-			target.call(&"hit", damage.point, damage.amount, impulse)
+		if target != null and target.has_method(&"hit_limb"):  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported), once per limb hit
+			target.call(&"hit_limb", damage.limb, damage.point, damage.amount, impulse)  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported)
+		elif target != null and target.has_method(&"hit"):  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported)
+			target.call(&"hit", damage.point, damage.amount, impulse)  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported)
 
 
 ## Applies a damage event that did not come from a weapon.
@@ -635,7 +632,7 @@ func apply_damage(damage: GSDamage) -> GSDamage:
 	var health := health_of(damage.victim)
 
 	if health == null:
-		damage.refuse("no health registered for victim %d" % damage.victim)
+		damage.refuse("no health registered for victim %d" % damage.victim)  # perf-lint: allow string_build refusal path only
 		return damage
 
 	health.apply(damage)

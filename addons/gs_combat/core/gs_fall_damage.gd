@@ -101,17 +101,22 @@ func on_landed(impact: float) -> GSDamage:
 ## 0..1 of the landing the surface under the player takes away: its [code]fall_damping[/code]
 ## in the controller's surface set, when it has one.
 func _surface_damping(surface: StringName) -> float:
-	var set: Variant = _controller.get(&"surfaces") if _controller != null else null
+	var set: Variant = _controller.get(&"surfaces") if _controller != null else null  # perf-lint: allow dynamic_call duck-typed controller (gs-player-controller is never imported), once per landing
 
-	if set == null or surface == &"" or not (set as Object).has_method(&"get_surface"):
+	if set == null or surface == &"" or not (set as Object).has_method(&"get_surface"):  # perf-lint: allow dynamic_call duck-typed surface set, once per landing
 		return 0.0
 
-	var def: Variant = (set as Object).call(&"get_surface", surface)
+	var def: Variant = (set as Object).call(&"get_surface", surface)  # perf-lint: allow dynamic_call duck-typed surface set, once per landing
 
-	if def == null or (def as Object).get(&"fall_damping") == null:
+	if def == null:
 		return 0.0
 
-	return clampf(float((def as Object).get(&"fall_damping")), 0.0, 1.0)
+	var damping: Variant = (def as Object).get(&"fall_damping")  # perf-lint: allow dynamic_call duck-typed surface definition, once per landing
+
+	if damping == null:
+		return 0.0
+
+	return clampf(float(damping), 0.0, 1.0)
 
 
 func describe() -> Dictionary:
