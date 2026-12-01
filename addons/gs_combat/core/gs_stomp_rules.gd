@@ -39,7 +39,7 @@ func cvar_specs() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 
 	for cv: String in CVARS:
-		var spec: Array = CVARS[cv]
+		var spec := CVARS[cv] as Array
 		var v: Variant = get(spec[0])
 		out.append({"name": cv, "value": str(1 if v else 0) if v is bool else str(v),
 			"min": spec[1], "max": spec[2], "description": spec[3]})

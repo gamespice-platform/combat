@@ -33,6 +33,8 @@ var context_checks: Dictionary = {}
 var damage_type_id: StringName = &"fall"
 
 var _controller: Node = null
+## [method on_landed]'s active contexts, cleared and refilled per landing instead of a new list.
+var _active: Array = []  # perf-lint: allow untyped_array passed to the public untyped GSFallDamageRules.damage_for(active)
 var _combat: GSCombatManager = null
 var landings: int = 0
 var damaged: int = 0
@@ -71,15 +73,15 @@ func on_landed(impact: float) -> GSDamage:
 		surface = _controller.get(&"state").get(&"surface") as StringName
 
 	var wet := in_water.is_valid() and bool(in_water.call())
-	var active: Array = []
+	_active.clear()
 
 	for c: Variant in context_checks:
 		var check: Callable = context_checks[c]
 
 		if check.is_valid() and bool(check.call()):
-			active.append(c)
+			_active.append(c)
 
-	var amount := rules.damage_for(impact, surface, wet, active)
+	var amount := rules.damage_for(impact, surface, wet, _active)
 	amount *= 1.0 - _surface_damping(surface)
 
 	if amount <= 0.0:

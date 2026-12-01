@@ -8,7 +8,6 @@ addons/gs_combat/core/gs_damage_type.gd::describe::untyped_array	1
 addons/gs_combat/core/gs_defib.gd::describe::untyped_array	1
 addons/gs_combat/core/gs_fall_damage.gd::<members>::untyped_array	1
 addons/gs_combat/core/gs_fall_damage.gd::describe::untyped_array	1
-addons/gs_combat/core/gs_fall_damage.gd::on_landed::untyped_array	1
 addons/gs_combat/core/gs_fall_damage_rules.gd::<members>::untyped_array	1
 addons/gs_combat/core/gs_fall_damage_rules.gd::bind_cvars::untyped_array	2
 addons/gs_combat/core/gs_fall_damage_rules.gd::damage_for::untyped_array	1
@@ -28,7 +27,6 @@ addons/gs_combat/core/gs_shot.gd::describe::untyped_array	1
 addons/gs_combat/core/gs_shot.gd::killed::alloc	1
 addons/gs_combat/core/gs_stomp.gd::find::untyped_array	1
 addons/gs_combat/core/gs_stomp_rules.gd::bind_cvars::untyped_array	2
-addons/gs_combat/core/gs_stomp_rules.gd::cvar_specs::untyped_array	1
 addons/gs_combat/gs_combat_base.gd::<members>::untyped_array	3
 addons/gs_combat/gs_combat_base.gd::entity_ids::alloc	1
 addons/gs_combat/gs_combat_manager.gd::bind_cvars::untyped_array	2
