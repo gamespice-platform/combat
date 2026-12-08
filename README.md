@@ -6,10 +6,32 @@ GameSpice Combat is an MIT licensed GameSpice addon, built with Claude Code, wit
 
 It needs [GameSpice Core](https://github.com/gamespice-platform/core). It works with GameSpice Net, [GameSpice Weapon](https://github.com/gamespice-platform/weapon) and GameSpice Player Controller without importing any of them. It does not know what a weapon is: a `GSShot` describes itself (damage, range, splash), so a rifle, a bow, a thrown charge, a trap or a hazard all produce one the same way.
 
-## Install
+## Install / Getting started
 
 1. Copy `addons/gs_combat/` and `addons/gs_core/` into your project.
 2. Enable both in *Project > Project Settings > Plugins*.
+
+```bash
+git clone https://github.com/gamespice-platform/combat
+cp -r combat/addons/gs_combat your-project/addons/   # then enable the plugin
+```
+
+## What it does
+
+| Class | What it does |
+| --- | --- |
+| `GSCombatBase` | State and entity registry under [GSCombatManager]: exports, signals, hitbox and health registration, damage types. |
+| `GSCombatConfig` | Everything configurable about combat. |
+| `GSCombatCvars` | The server settings of a [GSCombatManager]: the cvar table and how a value is written into its rules. |
+| `GSCombatManager` | Resolves shots into damage. The server-side half of GameSpice Combat. |
+| `GSCombatNetSync` | What a networked fighter has to replicate of its [GSHealth], and how to move it in and out. |
+| `GSDamage` | One damage event, from the moment a weapon decides it happened to the moment a [GSHealth] has finished with it. |
+| `GSDamageImmunity` | Which damage kinds each entity ignores, by [member GSDamageType.id]. |
+| `GSDamageResolver` | Turns a raw hit into the number that will actually be applied. |
+| `GSDamageRules` | The rules that turn a hit into a number, in one editable place. |
+| `GSDamageType` | A kind of damage, and everything the rules need to know about it. |
+| `GSDefib` | A defibrillator as data: what one may do, how many times, and why it refused. |
+| `GSFallDamage` | Turns a controller's landing impact (any node with a [code]landed(impact)[/code] signal) into damage; one per player. |
 
 ## Quick start
 
@@ -109,6 +131,11 @@ Every game in the collection vendors it:
 - [Look At Me](https://zeesgames.com/look-at-me)
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
+
+## Documentation
+
+- [`docs/design.md`](docs/design.md): Design.
+- [`docs/history.md`](docs/history.md): History.
 
 ## Status
 
