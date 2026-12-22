@@ -36,9 +36,17 @@ signal revived()
 ## bind to it without filtering.
 signal armour_changed(value: float)
 
+## A rule [method tick] regenerates by changed: [member max_health], a regeneration export or the tick rate. For a
+## host that keeps the rules somewhere else (a native table) and must hear of every write.
+signal regen_changed()
+
 @export_group("Health")
 
-@export_range(0.0, 10000.0, 1.0) var max_health: float = 100.0
+@export_range(0.0, 10000.0, 1.0) var max_health: float = 100.0:
+	set(value):
+		if max_health != value:
+			max_health = value
+			regen_changed.emit()
 
 ## Ceiling for overheal. Below [member max_health] it is treated as equal to it —
 ## a game that does not want overheal leaves this at zero.
@@ -51,14 +59,26 @@ signal armour_changed(value: float)
 @export_group("Regeneration")
 
 ## Health per second restored once regeneration starts. Zero disables it.
-@export_range(0.0, 1000.0, 1.0) var regen_per_second: float = 0.0
+@export_range(0.0, 1000.0, 1.0) var regen_per_second: float = 0.0:
+	set(value):
+		if regen_per_second != value:
+			regen_per_second = value
+			regen_changed.emit()
 
 ## Seconds of not being damaged before regeneration starts.
-@export_range(0.0, 60.0, 0.1) var regen_delay_sec: float = 5.0
+@export_range(0.0, 60.0, 0.1) var regen_delay_sec: float = 5.0:
+	set(value):
+		if regen_delay_sec != value:
+			regen_delay_sec = value
+			regen_changed.emit()
 
 ## Regeneration stops here rather than at [member max_health]. Zero means
 ## [member max_health].
-@export_range(0.0, 10000.0, 1.0) var regen_ceiling: float = 0.0
+@export_range(0.0, 10000.0, 1.0) var regen_ceiling: float = 0.0:
+	set(value):
+		if regen_ceiling != value:
+			regen_ceiling = value
+			regen_changed.emit()
 
 @export_group("Rules")
 
@@ -116,7 +136,10 @@ func _ready() -> void:
 ## anything — both ends would be wrong the same way — but it makes regeneration run at
 ## the wrong speed, which reads as a tuning problem rather than a wiring one.
 func set_tick_rate(rate: int) -> void:
-	_tick_rate = maxi(1, rate)
+	var held := maxi(1, rate)
+	if held != _tick_rate:
+		_tick_rate = held
+		regen_changed.emit()
 
 
 func tick_rate() -> int:
@@ -130,7 +153,7 @@ func reset(tick: int = 0) -> void:
 	alive = true
 	damage_taken = 0.0
 	last_fatal = null
-	last_damage_tick = tick - _regen_delay_ticks() - 1
+	last_damage_tick = tick - regen_delay_ticks() - 1
 	invulnerable_until_tick = (
 		tick + spawn_protection_ticks - 1 if spawn_protection_ticks > 0 else -1
 	)
@@ -273,7 +296,7 @@ func tick(current_tick: int, delta: float) -> void:
 	if not alive or regen_per_second <= 0.0:
 		return
 
-	if current_tick - last_damage_tick < _regen_delay_ticks():
+	if current_tick - last_damage_tick < regen_delay_ticks():
 		return
 
 	var ceiling := regen_ceiling if regen_ceiling > 0.0 else max_health
@@ -288,7 +311,17 @@ func tick(current_tick: int, delta: float) -> void:
 		healed.emit(health - before, 0)
 
 
-func _regen_delay_ticks() -> int:
+## Takes the health another owner of [method tick]'s arithmetic stepped to, in place of calling it: [signal healed]
+## fires as it would have.
+func regen_to(value: float) -> void:
+	var before := health
+	if alive and value > before:
+		health = value
+		healed.emit(value - before, 0)
+
+
+## [member regen_delay_sec] in ticks.
+func regen_delay_ticks() -> int:
 	return int(round(regen_delay_sec * float(_tick_rate)))
 
 

@@ -14,7 +14,7 @@ extends "res://examples/selftest/prefilter_tests.gd"
 ## re-ran it, a rewind that is never restored, and a client-reported muzzle that is
 ## taken at its word.
 
-const CHECKS := 384
+const CHECKS := 386
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
@@ -261,6 +261,19 @@ func _health_timed(health: GSHealth, type: GSDamageType) -> void:
 	_close(health.health, 50.0, "regeneration waits out its delay")
 	health.tick(3100, 1.0)
 	_close(health.health, 60.0, "then restores at its stated rate")
+
+	var told := PackedFloat64Array()
+	var _c := health.regen_changed.connect(func() -> void: var _a := told.append(health.regen_per_second))
+	_c = health.healed.connect(func(amount: float, _source: int) -> void: var _a := told.append(amount))
+	health.regen_per_second = 10.0
+	health.regen_per_second = 12.0
+	health.set_tick_rate(60)
+	health.set_tick_rate(66)
+	_check(told == PackedFloat64Array([12.0, 12.0]) and health.regen_delay_ticks() == 66, "regen_changed fires once a real change of a rule", str(told))
+	told.clear()
+	health.regen_to(60.0)
+	health.regen_to(60.5)
+	_check(health.health == 60.5 and told == PackedFloat64Array([0.5]), "regen_to takes a stepped health and says healed", str(told))
 
 
 
