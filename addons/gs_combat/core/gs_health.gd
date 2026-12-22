@@ -40,6 +40,10 @@ signal armour_changed(value: float)
 ## host that keeps the rules somewhere else (a native table) and must hear of every write.
 signal regen_changed()
 
+## [member alive] turned, whoever wrote it: a snapshot, a kill, a respawn. Fires inside the write, before the
+## other members of a [method reset] are set.
+signal alive_changed(value: bool)
+
 @export_group("Health")
 
 @export_range(0.0, 10000.0, 1.0) var max_health: float = 100.0:
@@ -106,7 +110,11 @@ var health: float = 100.0
 var armour: float = 0.0
 
 ## False once health reaches zero, until [method reset] or [method revive].
-var alive: bool = true
+var alive: bool = true:
+	set(value):
+		if value != alive:
+			alive = value
+			alive_changed.emit(value)
 
 ## Tick this entity last took damage on. Drives regeneration.
 var last_damage_tick: int = -1000000

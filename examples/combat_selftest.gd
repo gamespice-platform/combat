@@ -274,6 +274,13 @@ func _health_timed(health: GSHealth, type: GSDamageType) -> void:
 	health.regen_to(60.0)
 	health.regen_to(60.5)
 	_check(health.health == 60.5 and told == PackedFloat64Array([0.5]), "regen_to takes a stepped health and says healed", str(told))
+	var turns: Array[bool] = []
+	_c = health.alive_changed.connect(func(value: bool) -> void: turns.append(value))
+	health.alive = true
+	health.alive = false
+	health.alive = false
+	health.set(&"alive", true)
+	_check(turns == ([false, true] as Array[bool]), "alive_changed fires once a turn, by name too", str(turns))
 
 
 

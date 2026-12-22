@@ -20,5 +20,6 @@ extends RefCounted
 #    GSTrace.hold_bounds/release_bounds, GSCombatManager.bounds_cache and its cvar sv_combat_bounds_cache.
 # 8: GSCombatManager.set_tracer, GSPelletTracer.begin_shot and sets_near (a tracer that poses the whole shot at once).
 # 9: GSHealth.regen_changed, regen_to() and regen_delay_ticks() (a native table owns and steps regeneration).
-const LEVEL := 9
+# 10: GSHealth.alive_changed (a native table holds who is alive and hears of every write).
+const LEVEL := 10
 const OLDEST := 1
