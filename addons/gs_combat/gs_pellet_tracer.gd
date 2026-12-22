@@ -29,6 +29,19 @@ func _init(manager: GSCombatManager) -> void:
 	m = manager
 
 
+## Called once a shot, inside its rewind and before the first pellet, by a manager about to trace [param _shot]. True when this
+## tracer has read every registered set's pose for the shot: the manager then asks [method sets_near] which bodies can hold the
+## muzzle and holds no bounds of its own. The script tracer reads poses ray by ray and says false.
+func begin_shot(_shot: GSShot) -> bool:
+	return false
+
+
+## After a [method begin_shot] that returned true: append to [param _out] every registered set whose bounds sphere holds
+## [param _point], in registration order. More sets than that are allowed (each is asked the exact question), fewer are not.
+func sets_near(_point: Vector3, _out: Array[GSHitboxSet]) -> void:
+	pass
+
+
 ## One pellet: walls and (under [member GSCombatManager.penetration_players]) bodies it passes spend [param pen]'s power, damage falls with what is left.
 func trace_pellet(shot: GSShot, pellet: int, type: GSDamageType, pen: GSPenetration, excluded: Array) -> void:
 	var base_rids := m.trace.exclude_rids

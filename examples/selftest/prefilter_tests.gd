@@ -206,6 +206,8 @@ func _prefilter_pass_through(manager: GSCombatManager, rules: GSDamageRules, rng
 	_check(levels_diff[0] == 0 and levels_diff[1] == 0 and levels_diff[2] == 0, "pass_through_sets agrees at levels 0, 1 and 2 on %d shots each" % trials, str(levels_diff))
 	_check(nonempty > 50, "and some of those shots pass through bodies", str(nonempty))
 
+	_prefilter_posed_tracer(manager, rules, rng, trials)
+
 	rules.set_pass_through_level(0)
 	manager.pass_through_fn = func(_s: GSShot, set_node: GSHitboxSet, id: int) -> bool: return id % 2 == 0 and set_node.enabled
 	var fn_diff := 0
@@ -242,3 +244,54 @@ func _test_flat_trace_threads() -> void:
 				bad += 1
 	_check(bad == 0, "20 levels, 8 threads each calling line_of_sight on an unbuilt trace: no crash, every answer blocked")
 	_done()
+
+
+## A tracer that says it posed the shot and names only the sets round the muzzle: what [method GSCombatManager.set_tracer] is for.
+class PosedTracer extends GSPelletTracer:
+	var asked := 0
+	var excluded_seen: Array = []
+
+	func begin_shot(_shot: GSShot) -> bool:
+		return true
+
+	func sets_near(point: Vector3, out: Array[GSHitboxSet]) -> void:
+		asked += 1
+		for set_node in m._set_list:
+			if is_instance_valid(set_node) and not set_node.bounds_centre().distance_to(point) > set_node.bounds_radius:
+				out.append(set_node)
+
+	func trace_pellet(shot: GSShot, pellet: int, type: GSDamageType, pen: GSPenetration, excluded: Array) -> void:
+		excluded_seen = excluded.duplicate()
+		super(shot, pellet, type, pen, excluded)
+
+
+## Levels 0, 1 and 2 through [method GSCombatManager._trace_shot]: the same bodies left out and the same impacts either way.
+func _prefilter_posed_tracer(manager: GSCombatManager, rules: GSDamageRules, rng: RandomNumberGenerator, trials: int) -> void:
+	var tracer := PosedTracer.new(manager)
+	var differ := 0
+	var passed := 0
+	for level in [0, 1, 2]:
+		rules.set_pass_through_level(level)
+		for t in range(trials):
+			var shot := _rifle_shot(1, 100, 1)
+			var host := _hitboxes_of(_players[rng.randi_range(0, _players.size() - 1)])
+			shot.origin = host.bounds_centre() + _unit(rng) * rng.randf_range(0.0, host.bounds_radius * 1.5)
+			shot.pellets = [_unit(rng)] as Array[Vector3]
+			var expected: Array = manager.pass_through_sets(shot)
+			var shooter := manager.hitboxes_of(shot.attacker)
+			if shooter != null:
+				expected.push_front(shooter)
+			manager.set_tracer(null)
+			manager._trace_shot(shot)
+			var want := shot.impacts.duplicate()
+			manager.set_tracer(tracer)
+			manager._trace_shot(shot)
+			if tracer.excluded_seen != expected or shot.impacts != want:
+				differ += 1
+			if expected.size() > 1:
+				passed += 1
+	manager.set_tracer(null)
+	_check(differ == 0 and passed > 50, "a tracer that poses the shot leaves out the same bodies and hits the same points on %d shots" % (trials * 3),
+		"%d differ, %d with bodies passed" % [differ, passed])
+	_check(tracer.asked == trials * 2, "and is asked for the bodies round the muzzle except under the broad rule", str(tracer.asked))
+	_check(not manager.set_tracer(PosedTracer.new(null)), "a tracer made for another manager is refused", "")

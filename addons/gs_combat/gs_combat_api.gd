@@ -18,5 +18,6 @@ extends RefCounted
 # 7: GSCombatManager.phase_timers, phase_us, PHASES and GSTrace.phase_timers, phase_us, PHASES: opt-in
 #    sub-phase timings of resolve_shot and GSTrace.ray for a profiler.
 #    GSTrace.hold_bounds/release_bounds, GSCombatManager.bounds_cache and its cvar sv_combat_bounds_cache.
-const LEVEL := 7
+# 8: GSCombatManager.set_tracer, GSPelletTracer.begin_shot and sets_near (a tracer that poses the whole shot at once).
+const LEVEL := 8
 const OLDEST := 1

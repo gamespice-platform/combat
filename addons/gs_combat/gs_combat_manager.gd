@@ -30,6 +30,8 @@ const _TRACER_PATH := "res://addons/gs_combat/gs_pellet_tracer.gd"
 const _CVARS_PATH := "res://addons/gs_combat/gs_combat_cvars.gd"
 
 var _tracer: RefCounted = null
+# The sets a tracer that posed the shot says can hold the muzzle, reused shot to shot.
+var _near_sets: Array[GSHitboxSet] = []
 var _cvars: RefCounted = null
 # The trace exclusion lists [method _trace_shot] and [method _apply_splash] refill per shot instead of building new ones.
 var _shot_exclude: Array = []  # perf-lint: allow untyped_array the pellet tracer extends its copy with panes as well as hitbox sets
@@ -260,7 +262,13 @@ func _trace_shot(shot: GSShot, lap: int = 0) -> int:
 	if shooter != null:
 		excluded.append(shooter)
 	# Inside the rewind, so "holds the muzzle" uses the positions the rays test against.
-	_append_pass_through(shot, excluded)
+	var posed: bool = not shot.deferred and _tracer.begin_shot(shot)
+	if posed and not (rules != null and rules.pass_through_team_mates):
+		_near_sets.clear()
+		_tracer.sets_near(shot.origin, _near_sets)
+		_append_pass_through(shot, excluded, _near_sets)
+	else:
+		_append_pass_through(shot, excluded, _set_list)
 	trace.exclude = excluded
 	lap = _lap(3, lap)
 
@@ -281,7 +289,7 @@ func _trace_shot(shot: GSShot, lap: int = 0) -> int:
 			pen = null
 
 	# Nothing moves a set between here and the restore: every ray of every pellet can share one read of the bounds.
-	if bounds_cache:
+	if bounds_cache and not posed:
 		trace.hold_bounds(_set_list)
 	for pellet in range(shot.pellets.size()):
 		_trace_pellet(shot, pellet, type, pen, excluded)
@@ -289,6 +297,18 @@ func _trace_shot(shot: GSShot, lap: int = 0) -> int:
 
 	trace.exclude = excluded
 	return _lap(4, lap)
+
+
+## Trace pellets with [param tracer], a [GSPelletTracer] made for this manager, from the next shot; null goes back to the script
+## tracer. False when it is made for another manager, and nothing changes. Typed loosely for the script loop [constant _TRACER_PATH] avoids.
+func set_tracer(tracer: RefCounted) -> bool:
+	if tracer == null:
+		_tracer = load(_TRACER_PATH).new(self)
+		return true
+	if tracer.get(&"m") != self or not tracer.has_method(&"begin_shot"):  # perf-lint: allow dynamic_call once per swap, never per shot
+		return false
+	_tracer = tracer
+	return true
 
 
 ## One pellet: walls and (under [member penetration_players]) bodies it passes spend [param pen]'s power, damage falls with what is left.
@@ -318,12 +338,13 @@ func _set_of(entity: Node) -> GSHitboxSet:
 ## Public for anything tracing outside [method resolve_shot]: pass the result as [member GSTrace.exclude] alongside the shooter.
 func pass_through_sets(shot: GSShot) -> Array[GSHitboxSet]:
 	var out: Array[GSHitboxSet] = []  # perf-lint: allow alloc public copy for outside tracers; the per-shot path appends into the reused list
-	_append_pass_through(shot, out)
+	_append_pass_through(shot, out, _set_list)
 	return out
 
 
-## [method pass_through_sets] appended to [param out] (the per-shot path fills the reused exclusion list, no new array).
-func _append_pass_through(shot: GSShot, out: Array) -> void:  # perf-lint: allow untyped_array takes the typed public list and the untyped trace exclusion list
+## [method pass_through_sets] appended to [param out] (the per-shot path fills the reused exclusion list, no new array), asking
+## only [param sets]: all of them, or those a tracer says can hold the muzzle.
+func _append_pass_through(shot: GSShot, out: Array, sets: Array[GSHitboxSet]) -> void:  # perf-lint: allow untyped_array takes the typed public list and the untyped trace exclusion list
 	if shot == null:
 		return
 
@@ -336,7 +357,7 @@ func _append_pass_through(shot: GSShot, out: Array) -> void:  # perf-lint: allow
 
 	var muzzle := shot.origin
 
-	for set_node in _set_list:
+	for set_node in sets:
 		if set_node == null or not is_instance_valid(set_node):
 			continue
 
