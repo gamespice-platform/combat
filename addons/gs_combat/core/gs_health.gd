@@ -44,6 +44,9 @@ signal regen_changed()
 ## other members of a [method reset] are set.
 signal alive_changed(value: bool)
 
+## [member invulnerable] or [member invulnerable_until_tick] changed, for a native table that keeps both.
+signal protection_changed
+
 @export_group("Health")
 
 @export_range(0.0, 10000.0, 1.0) var max_health: float = 100.0:
@@ -90,7 +93,11 @@ signal alive_changed(value: bool)
 @export_range(0, 600, 1) var spawn_protection_ticks: int = 0
 
 ## Refuse all damage. For spectators, warmup, and the noclip case.
-@export var invulnerable: bool = false
+@export var invulnerable: bool = false:
+	set(value):
+		if value != invulnerable:
+			invulnerable = value
+			protection_changed.emit()
 
 ## Take damage but never die from it: health stops at [member last_stand_health].
 ##
@@ -120,7 +127,11 @@ var alive: bool = true:
 var last_damage_tick: int = -1000000
 
 ## Ticks up to and including which damage is refused.
-var invulnerable_until_tick: int = -1
+var invulnerable_until_tick: int = -1:
+	set(value):
+		if value != invulnerable_until_tick:
+			invulnerable_until_tick = value
+			protection_changed.emit()
 
 ## Total damage taken this life. For a scoreboard and for tests.
 var damage_taken: float = 0.0

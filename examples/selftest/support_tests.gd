@@ -207,3 +207,37 @@ func _test_space_query_audit() -> void:
 	_check(in_tick_entry.is_empty(), "no querying file has a frame, input, deferred or awaited entry point", str(in_tick_entry))
 
 	_done()
+
+
+## What a [GSHealth] says when a rule, its life or its protection is written: once, and only for a real change.
+func _health_tells(health: GSHealth) -> void:
+	var told := PackedFloat64Array()
+	var _c := health.regen_changed.connect(func() -> void: var _a := told.append(health.regen_per_second))
+	_c = health.healed.connect(func(amount: float, _source: int) -> void: var _a := told.append(amount))
+	health.regen_per_second = 10.0
+	health.regen_per_second = 12.0
+	health.set_tick_rate(60)
+	health.set_tick_rate(66)
+	_check(told == PackedFloat64Array([12.0, 12.0]) and health.regen_delay_ticks() == 66, "regen_changed fires once a real change of a rule", str(told))
+	told.clear()
+	health.regen_to(60.0)
+	health.regen_to(60.5)
+	_check(health.health == 60.5 and told == PackedFloat64Array([0.5]), "regen_to takes a stepped health and says healed", str(told))
+	var turns: Array[bool] = []
+	_c = health.alive_changed.connect(func(value: bool) -> void: turns.append(value))
+	health.alive = true
+	health.alive = false
+	health.alive = false
+	health.set(&"alive", true)
+	_check(turns == ([false, true] as Array[bool]), "alive_changed fires once a turn, by name too", str(turns))
+
+	var guarded := PackedInt32Array()
+	_c = health.protection_changed.connect(func() -> void: var _a := guarded.append(health.invulnerable_until_tick * 2 + int(health.invulnerable)))
+	health.invulnerable = false
+	health.invulnerable = true
+	health.invulnerable = true
+	health.invulnerable = false
+	health.spawn_protection_ticks = 5
+	health.reset(100)
+	health.reset(100)
+	_check(guarded == PackedInt32Array([-1, -2, 208]), "protection_changed fires once a real change of either field", str(guarded))

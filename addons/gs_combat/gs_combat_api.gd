@@ -21,5 +21,6 @@ extends RefCounted
 # 8: GSCombatManager.set_tracer, GSPelletTracer.begin_shot and sets_near (a tracer that poses the whole shot at once).
 # 9: GSHealth.regen_changed, regen_to() and regen_delay_ticks() (a native table owns and steps regeneration).
 # 10: GSHealth.alive_changed (a native table holds who is alive and hears of every write).
-const LEVEL := 10
+# 11: GSHealth.protection_changed (a native table is told of protection instead of comparing it each tick).
+const LEVEL := 11
 const OLDEST := 1
