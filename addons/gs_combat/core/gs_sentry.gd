@@ -71,8 +71,7 @@ func seconds_left(now: float) -> float:
 
 ## One decision. [param candidates] are dictionaries `{id: int, at: Vector3}` (the point to hit);
 ## [param can_see] is `func(from: Vector3, to: Vector3) -> bool`. Returns an empty (read-only) dictionary or
-## `{"fire": candidate, "from": muzzle, "to": point}`; the sentry has already spent the round.
-## The fire dictionary is this sentry's own and is refilled by the next firing [method step]: read it before stepping again.
+## `{"fire": candidate, "from": muzzle, "to": point}`: the round is spent, and the next firing [method step] refills it.
 func step(delta: float, now: float, candidates: Array, can_see: Callable) -> Dictionary:
 	if expired(now):
 		return _NONE

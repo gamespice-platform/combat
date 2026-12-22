@@ -1,8 +1,7 @@
 extends Node
 
 ## Micro-benchmark: microseconds per world ray over N boxes, four ways: the script loop, the native
-## flat scan, the native hierarchy one ray at a time, and the hierarchy with all rays in one call.
-## Native rows need GameSpice Sim's library. Run:
+## flat scan, the native hierarchy one ray at a time, and all rays in one call (native needs gs-sim). Run:
 ##   godot --headless --path . res://examples/world_ray_bench.tscn -- --n=300 --rays=2000 --reps=5
 
 func _ready() -> void:

@@ -66,9 +66,7 @@ func add_box(box: AABB, material: StringName = &"") -> GSTraceFlat:
 
 
 ## Adds a wall as a box of [param thickness] between two points on the XZ plane.
-##
-## What a test level is actually made of, and building one out of [AABB]s by hand is
-## error-prone in a way that produces walls one axis thick in the wrong axis.
+## A test level's building block: made by hand from [AABB]s, a wall easily ends up thin in the wrong axis.
 func add_wall(
 	from: Vector3,
 	to: Vector3,
@@ -188,9 +186,8 @@ func line_of_sight(from: Vector3, to: Vector3) -> bool:
 
 ## Every ray's world hit in one native call (struct-of-arrays): ray [code]k[/code] runs from
 ## [code]froms[k][/code] along [code]directions[k][/code] for at most [code]max_distances[k][/code].
-## Returns [code]{kind: PackedByteArray (0 miss, 1 ground, 2 box), index: PackedInt32Array (the
-## box, else -1), t: PackedFloat64Array (the distance, else the limit)}[/code], or an empty
-## dictionary when the native walk is off (use [method world_rays], which falls back to the script).
+## Returns [code]{kind: PackedByteArray (0 miss, 1 ground, 2 box), index: PackedInt32Array (the box, else -1),
+## t: PackedFloat64Array (distance, else limit)}[/code], or {} with the native walk off (use [method world_rays]).
 func world_rays_raw(
 	froms: PackedVector3Array,
 	directions: PackedVector3Array,
