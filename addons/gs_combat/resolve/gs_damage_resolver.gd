@@ -158,7 +158,7 @@ func reflection(damage: GSDamage) -> GSDamage:
 	back.tick = damage.tick
 	back.weapon_id = damage.weapon_id
 	back.hit_group = GSHitGroup.GENERIC
-	back.context["reflected_from"] = damage.attacker
+	back.context["reflected_from"] = damage.victim
 	return back
 
 

@@ -14,7 +14,7 @@ extends "res://examples/selftest/prefilter_tests.gd"
 ## re-ran it, a rewind that is never restored, and a client-reported muzzle that is
 ## taken at its word.
 
-const CHECKS := 389
+const CHECKS := 390
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
@@ -727,6 +727,7 @@ func _test_resolver_rules() -> void:
 	_check(back != null, "a reflection is produced")
 	_close(back.amount, 12.5, "at the configured fraction of what landed")
 	_check(back.attacker == 2 and back.victim == 1, "and points the other way")
+	_check(back.context["reflected_from"] == 2, "and names the victim it answers for, as gs-sim does")
 	back.health_lost = back.amount
 	_check(resolver.reflection(back) == null, "a reflected hit is not reflected again")
 
