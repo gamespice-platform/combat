@@ -144,6 +144,11 @@ func reflection(damage: GSDamage) -> GSDamage:
 	if damage.is_self_damage():
 		return null
 
+	# A reflected hit is not reflected again, or it bounces between team mates until it is 0 or
+	# someone dies. gs-sim's resolver does the same.
+	if damage.context.has("reflected_from"):
+		return null
+
 	var back := GSDamage.make(
 		damage.victim,
 		damage.attacker,
