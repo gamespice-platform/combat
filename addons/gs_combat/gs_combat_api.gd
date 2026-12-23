@@ -22,5 +22,6 @@ extends RefCounted
 # 9: GSHealth.regen_changed, regen_to() and regen_delay_ticks() (a native table owns and steps regeneration).
 # 10: GSHealth.alive_changed (a native table holds who is alive and hears of every write).
 # 11: GSHealth.protection_changed (a native table is told of protection instead of comparing it each tick).
-const LEVEL := 11
+# 12: resolve/gs_combat_native_world.gd (load by path): shots, damage and vitals in gs-sim GSSimWorld (API 9), raised here.
+const LEVEL := 12
 const OLDEST := 1
