@@ -116,6 +116,9 @@ var _set_list: Array[GSHitboxSet] = []
 ## Rises with every registration, removal or [method forget].
 var sets_revision: int = 0
 
+## Rises with every [method register_health] and [method forget].
+var healths_revision: int = 0
+
 ## entity id -> [GSHealth].
 var _healths: Dictionary[int, GSHealth] = {}
 
@@ -179,6 +182,7 @@ func register_health(entity_id: int, health: GSHealth) -> void:
 		return
 
 	_healths[entity_id] = health
+	healths_revision += 1
 
 	if health.tick_rate() != config.tick_rate:
 		health.set_tick_rate(config.tick_rate)
@@ -192,6 +196,7 @@ func forget(entity_id: int) -> void:
 
 	_sets.erase(entity_id)
 	_healths.erase(entity_id)
+	healths_revision += 1
 	_origins.erase(entity_id)
 
 	if _shot_limiter != null:

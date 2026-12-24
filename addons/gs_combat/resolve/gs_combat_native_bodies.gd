@@ -27,6 +27,8 @@ class Seat extends RefCounted:
 	var rig_seen := -1
 	var set_row := PackedFloat64Array()
 	var box_rows := PackedFloat64Array()
+	## The set is a plain [GSHitboxSet]: its revision tells every change.
+	var stock := false
 	## A box is off or hangs elsewhere: the world does not know such a rig.
 	var misfit := false
 	## Its place among the rigs, for a guest.
@@ -58,6 +60,14 @@ var _sets_seen := -1
 var _ratio_sent := NAN
 var _takes_guests := false
 var _tells_stale := false
+## gs-sim's `GSSimBodyTurns`, which reads how the bodies stand; null without the library.
+var _turns: Object = ClassDB.instantiate(&"GSSimBodyTurns") if ClassDB.class_exists(&"GSSimBodyTurns") else null
+## The manager's stamps as of the last look at every seat; [member _stamps_tell] when nothing can change behind them.
+var _stamps_tell := false
+var _sets_stamp := -1
+var _healths_stamp := -1
+var _immunity: GSDamageImmunity = null
+var _immunity_stamp := -1
 var _rigs_owed := true
 var _sets := PackedFloat64Array()
 var _boxes := PackedFloat64Array()
@@ -79,10 +89,17 @@ func seat(ids: PackedInt64Array) -> void:
 		_reseat_guests()
 	if not is_same(crouch_ratio, _ratio_sent):
 		_owe_rigs()
+	var quiet := _quiet()
 	for id in _order:
-		_look(_seats[id])
+		var s: Seat = _seats[id]
+		if not quiet or not _settled(s):
+			_look(s)
 	for id in _guest_order:
-		_look(_guests[id])
+		var s: Seat = _guests[id]
+		if not quiet or not _settled(s):
+			_look(s)
+	if not quiet:
+		_note_stamps()
 	if _rigs_owed:
 		_send_rigs()
 	for i in _order.size():
@@ -92,6 +109,31 @@ func seat(ids: PackedInt64Array) -> void:
 			s.owed = not world.set_target(s.id, i, {"alive": s.health.alive}, s.immune)  # perf-lint: allow alloc only for a target that changed
 	_send_guests()
 	_send_types()
+
+
+## No set, health or immunity came, went or was written since [method _note_stamps].
+func _quiet() -> bool:
+	return (_stamps_tell and manager.sets_revision == _sets_stamp and manager.healths_revision == _healths_stamp
+		and manager.resolver.immunity == _immunity and (_immunity == null or _immunity.revision == _immunity_stamp))
+
+
+## Every seat was just looked at. A game's own manager or immunity may answer from elsewhere, so it is asked each tick.
+func _note_stamps() -> void:
+	_immunity = manager.resolver.immunity
+	_immunity_stamp = _immunity.revision if _immunity != null else -1
+	_sets_stamp = manager.sets_revision
+	_healths_stamp = manager.healths_revision
+	_stamps_tell = manager.get_script() == GSCombatManager and (_immunity == null or _immunity.get_script() == GSDamageImmunity)
+
+
+## On a quiet tick, whether [method _look] would find nothing new about [param s].
+func _settled(s: Seat) -> bool:
+	return s.health != null and s.health.alive == s.was_alive and s.immune.is_empty() and _rig_unmoved(s)
+
+
+## On a quiet tick, whether [method _rig_stands] would hold.
+func _rig_unmoved(s: Seat) -> bool:
+	return s.stock and is_instance_valid(s.set_node) and s.set_node.revision == s.rig_seen and is_instance_id_valid(s.owner_id)
 
 
 func _owe_rigs() -> void:
@@ -173,6 +215,8 @@ func _look(s: Seat) -> void:
 	if health != s.health:
 		s.health = health
 		s.owed = true
+		# Who is asked how it stands goes over with the rigs.
+		_rigs_owed = true
 	if health != null:
 		if health.alive and not s.was_alive:
 			s.owed = true
@@ -220,6 +264,23 @@ func _send_rigs() -> void:
 			s.rig_at = _order.size() + i
 			s.owed = true
 	_rigs_owed = not world.set_rigs(_sets, _boxes, _ratios)
+	if _turns != null:
+		_send_turns()
+
+
+## The bodies `GSSimBodyTurns` reads, in the rigs' order. A guest's own transform goes over whole, so it is never turned.
+func _send_turns() -> void:
+	var nodes: Array  # perf-lint: allow untyped_array only when a rig changed; the native side takes a plain array
+	var upright := PackedByteArray()
+	for id in _order:
+		var s: Seat = _seats[id]
+		nodes.append(s.set_node if s.health != null else null)
+		upright.append(int(s.upright))
+	for id in _guest_order:
+		nodes.append(_guests[id].set_node)
+		upright.append(1)
+	if not _turns.set_bodies(nodes, upright):
+		_turns = null
 
 
 func _add_rig(s: Seat, ratio: float) -> void:
@@ -236,7 +297,14 @@ func _add_rig(s: Seat, ratio: float) -> void:
 
 
 ## The rigs again when a body with boxes beside its axis faces elsewhere than it did when they were sent.
+# native-twin: GSSimBodyTurns.turned
 func _turn_rigs() -> bool:
+	if _turns != null:
+		var sets: PackedFloat64Array = _turns.turned(_sets)
+		if sets.is_empty():
+			return true
+		_sets = sets
+		return world.set_rigs(_sets, _boxes, _ratios)
 	var turned := false
 	for i in _order.size():
 		var s: Seat = _seats[_order[i]]
@@ -255,6 +323,7 @@ func _rig_rows(s: Seat, sets: PackedFloat64Array, boxes: PackedFloat64Array, rat
 	s.boxes.clear()
 	s.owner_id = 0
 	s.misfit = false
+	s.stock = false
 	var at := sets.size()
 	sets.resize(at + SET_ROW)
 	sets[at] = float(s.id)
@@ -265,6 +334,7 @@ func _rig_rows(s: Seat, sets: PackedFloat64Array, boxes: PackedFloat64Array, rat
 	s.owner_id = owner.get_instance_id() if owner != null else 0
 	s.boxes.assign(s.set_node.hitboxes())
 	s.rig_seen = s.set_node.revision
+	s.stock = s.set_node.get_script() == GSHitboxSet
 	sets[at + 1] = float(s.boxes.size())
 	sets[at + 2] = s.set_node.bounds_offset.x
 	sets[at + 3] = s.set_node.bounds_offset.y
@@ -346,12 +416,15 @@ func _send_types() -> void:
 func _send_bodies() -> String:
 	_follow_guests()
 	_ask_stale()
+	if _turns != null and _turns.check() >= 0:
+		return "a target's body is missing, leans or is scaled"
+	var quiet := _quiet()
 	var targets := 0
 	for id in _order:
 		var s: Seat = _seats[id]
 		if s.set_node == null or s.health == null:
 			continue
-		var why := _send_body(s)
+		var why := _send_body(s, quiet)
 		if not why.is_empty():
 			return why
 		targets += 1
@@ -359,7 +432,7 @@ func _send_bodies() -> String:
 		var s := _guests[id]
 		if s.set_node == null or s.health == null:
 			return "a hit box set without health"
-		var why := _send_body(s)
+		var why := _send_body(s, quiet)
 		if not why.is_empty():
 			return why
 		targets += 1
@@ -373,8 +446,8 @@ func _send_bodies() -> String:
 	return ""
 
 
-func _send_body(s: Seat) -> String:
-	if s.owed or not _rig_stands(s):
+func _send_body(s: Seat, quiet: bool) -> String:
+	if s.owed or not (_rig_unmoved(s) if quiet else _rig_stands(s)):
 		return "a target changed within the tick"
 	var why := _posed(s)
 	if why.is_empty() and not _tell(s):
@@ -440,17 +513,22 @@ func _pose_guests() -> bool:
 
 
 func _posed(s: Seat) -> String:
+	# A guest may be alive and out of reach (burrowed, seated in a hull); a player may not.
+	if s.set_node.enabled != s.health.alive and (s.set_node.enabled or not _guests.has(s.id)):
+		return "a living target's zones are off, or a dead one's on"
+	if s.misfit:
+		return "a hit box is off or hangs elsewhere"
+	return "" if _turns != null else _leaning(s)
+
+
+# native-twin: GSSimBodyTurns.check
+func _leaning(s: Seat) -> String:
 	var root := s.set_node.get_parent() as Node3D
 	if root == null:
 		return "a hit box set without a body"
 	var turn := root.global_basis
 	if not (turn.y.is_equal_approx(Vector3.UP) and turn.is_conformal()):
 		return "a target's body leans or is scaled"
-	# A guest may be alive and out of reach (burrowed, seated in a hull); a player may not.
-	if s.set_node.enabled != s.health.alive and (s.set_node.enabled or not _guests.has(s.id)):
-		return "a living target's zones are off, or a dead one's on"
-	if s.misfit:
-		return "a hit box is off or hangs elsewhere"
 	return ""
 
 

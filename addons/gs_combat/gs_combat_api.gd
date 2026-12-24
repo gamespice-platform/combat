@@ -25,5 +25,7 @@ extends RefCounted
 # 12: resolve/gs_combat_native_world.gd (load by path): shots, damage and vitals in gs-sim GSSimWorld (API 9), raised here.
 # 13: GSHealth.guard_revision, GSHitbox.altered, GSHitboxSet.revision and GSCombatManager.sets_revision (a native copy is
 #     sent again only when one moved); the native world takes targets that are no players (gs-sim level 26).
-const LEVEL := 13
+# 14: GSCombatManager.healths_revision and GSDamageImmunity.revision (the native world looks a target up again only when one
+#     moved); how the targets' bodies stand is read by gs-sim's GSSimBodyTurns (level 67).
+const LEVEL := 14
 const OLDEST := 1

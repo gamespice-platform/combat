@@ -6,12 +6,16 @@ extends RefCounted
 
 const ALL := &"all"
 
+## Rises with every write.
+var revision: int = 0
+
 var _by_entity: Dictionary[int, Dictionary] = {}
 const _NO_KINDS: Dictionary[StringName, bool] = {}
 
 
 ## Replaces [param entity]'s immunities with [param kinds]; an empty list clears them.
 func set_immune(entity: int, kinds: Array) -> void:
+	revision += 1
 	if kinds.is_empty():
 		_by_entity.erase(entity)
 		return
@@ -22,6 +26,7 @@ func set_immune(entity: int, kinds: Array) -> void:
 
 
 func clear(entity: int) -> void:
+	revision += 1
 	_by_entity.erase(entity)
 
 
