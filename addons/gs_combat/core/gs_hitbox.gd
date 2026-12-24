@@ -20,6 +20,9 @@ extends Node3D
 ## The physics world is still consulted, once, for the terrain the ray might hit on
 ## the way. See [GSTracePhysics].
 
+## [member enabled] turned, or this box got another parent. For [GSHitboxSet], whose [member GSHitboxSet.revision] it moves.
+signal altered()
+
 enum Shape {
 	## A capsule along local Y. The default; what a limb or a torso is.
 	CAPSULE,
@@ -56,7 +59,11 @@ enum Shape {
 
 ## Off means the hitbox is not tested at all. For a limb that has been destroyed, or
 ## for a pose in which it should not be reachable.
-@export var enabled: bool = true
+@export var enabled: bool = true:
+	set(value):
+		if enabled != value:
+			enabled = value
+			altered.emit()
 
 ## Priority when two hitboxes are hit at the same distance.
 ##
@@ -71,6 +78,11 @@ enum Shape {
 @export var owner_ref: GSNodeRef = null
 
 var _owner: Node = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PARENTED or what == NOTIFICATION_UNPARENTED:
+		altered.emit()
 
 
 ## What a ray found. Returned by [method intersect_ray] and by [GSTrace].

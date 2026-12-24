@@ -113,6 +113,9 @@ var _sets: Dictionary[int, GSHitboxSet] = {}
 ## rebuilding a typed array per shot from a dictionary is measurable at 64 Hz.
 var _set_list: Array[GSHitboxSet] = []
 
+## Rises with every registration, removal or [method forget].
+var sets_revision: int = 0
+
 ## entity id -> [GSHealth].
 var _healths: Dictionary[int, GSHealth] = {}
 
@@ -198,6 +201,7 @@ func forget(entity_id: int) -> void:
 
 
 func _rebuild_set_list() -> void:
+	sets_revision += 1
 	_set_list.clear()
 
 	for key in _sets.keys():

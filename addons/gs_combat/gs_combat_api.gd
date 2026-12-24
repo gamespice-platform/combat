@@ -23,5 +23,7 @@ extends RefCounted
 # 10: GSHealth.alive_changed (a native table holds who is alive and hears of every write).
 # 11: GSHealth.protection_changed (a native table is told of protection instead of comparing it each tick).
 # 12: resolve/gs_combat_native_world.gd (load by path): shots, damage and vitals in gs-sim GSSimWorld (API 9), raised here.
-const LEVEL := 12
+# 13: GSHealth.guard_revision, GSHitbox.altered, GSHitboxSet.revision and GSCombatManager.sets_revision (a native copy is
+#     sent again only when one moved); the native world takes targets that are no players (gs-sim level 26).
+const LEVEL := 13
 const OLDEST := 1

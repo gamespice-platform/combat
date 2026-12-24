@@ -32,6 +32,10 @@ const CHANNEL := "combat.hitboxes"
 ## Vertical offset of that sphere's centre from this node, in local space.
 @export var bounds_offset: Vector3 = Vector3(0.0, 0.9, 0.0)
 
+## Rises when the boxes were collected again, or one was switched, freed or hung elsewhere. Not when a box moves or
+## changes size: a crouch does that every tick.
+var revision: int = 0
+
 var _hitboxes: Array[GSHitbox] = []
 var _owner: Node = null
 var _manager: Node = null
@@ -53,6 +57,7 @@ func _exit_tree() -> void:
 func refresh() -> void:
 	_hitboxes.clear()
 	_collect(self)
+	revision += 1
 
 	_owner = null
 	if owner_ref != null:
@@ -65,11 +70,17 @@ func _collect(node: Node) -> void:
 	for child in node.get_children():
 		if child is GSHitbox:
 			_hitboxes.append(child)
+			if not (child as GSHitbox).altered.is_connected(_on_box_altered):
+				(child as GSHitbox).altered.connect(_on_box_altered)
 		# Nested sets belong to a different entity — a turret mounted on a vehicle —
 		# so the walk stops rather than stealing their boxes.
 		if child is GSHitboxSet:
 			continue
 		_collect(child)
+
+
+func _on_box_altered() -> void:
+	revision += 1
 
 
 func hitboxes() -> Array[GSHitbox]:
@@ -82,6 +93,7 @@ func _prune() -> void:
 	for box in _hitboxes:
 		if not is_instance_valid(box):
 			_hitboxes.assign(_hitboxes.filter(is_instance_valid))
+			revision += 1
 			return
 
 

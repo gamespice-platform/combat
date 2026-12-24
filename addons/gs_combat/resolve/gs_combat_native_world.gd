@@ -1,4 +1,4 @@
-extends RefCounted
+extends "gs_combat_native_bodies.gd"
 ## Runs a manager's shots, damage and vitals in gs-sim's `GSSimWorld` (API 9) and raises the result here.
 ##
 ## The world traces, resolves and settles; [method raise] then rebuilds the [GSShot] and applies each hit to the
@@ -15,46 +15,17 @@ const WORLD_API := 9
 const FIRED := 44
 const HURT := 26
 const MARK := 21
-const SET_ROW := 20
-const BOX_ROW := 24
 const PHYSICS_TRACE := preload("../trace/gs_trace_physics.gd")
 ## Native refusal codes, as [method GSDamage.refuse] words them; 2 and 5 are finished in [method _refusal].
 const REFUSALS: PackedStringArray = ["", "no damage type", "immune to ", "self damage is off", "friendly fire is off",
 	"below the minimum of ", "refused by the game", "no health", "victim is already dead", "victim is invulnerable", "spawn protection"]
 
-## What the world holds for one entity.
-class Seat extends RefCounted:
-	var id := 0
-	var set_node: GSHitboxSet = null
-	var boxes: Array[GSHitbox] = []
-	var owner_id := 0
-	var health: GSHealth = null
-	var was_alive := false
-	var immune := PackedInt64Array()
-	var owed := true
-	## Every box is round about the body's upright axis, so where the body faces moves none of them.
-	var upright := false
-	## Where the body faced when its rig was sent: the world poses a set at the feet, with no turn of its own.
-	var turn := Basis.IDENTITY
-
-var world: Object = null
-var manager: GSCombatManager = null
-## The weapon exporter (gs_weapon_native_world.gd) and its defs: type and weapon numbers.
-var exporter: Object = null
-var defs: Object = null
 ## `(shooter, view_tick) -> PackedFloat64Array` rows `[id, feet xyz, crouch or -1]`; needed when the manager rewinds.
 var shown: Callable = Callable()
-## `(id) -> PackedFloat64Array [dealt, taken, safe, guarded until tick]`: what [member adjust_known] does, as numbers.
-var standing: Callable = Callable()
 ## The [member GSDamageResolver.adjust] that [member standing] and [member calm] stand for; any other keeps the script.
 var adjust_known: Callable = Callable()
-## Nothing hurts anybody (warmup), and whether world damage goes through spawn protection.
-var calm := false
-var world_passes_guard := false
 ## Trace scripts that trace as [GSTracePhysics] does, a `glass` property (GSMapGlassSight) included.
 var known_traces: Array[Script] = []
-## The boxes' height at full crouch as a share of standing; NAN: they do not follow the crouch.
-var crouch_ratio := NAN
 
 ## Counters: shots, hits and kills raised from the world, shots it handed back, and hits whose health differed.
 var shots := 0
@@ -64,17 +35,6 @@ var handed_back := 0
 var mismatches := 0
 var mismatch := ""
 
-var _seats: Dictionary[int, Seat] = {}
-var _order := PackedInt64Array()
-var _rigs_owed := true
-var _sets := PackedFloat64Array()
-var _boxes := PackedFloat64Array()
-var _ratios := PackedFloat64Array()
-var _groups: Array[StringName] = [GSHitGroup.GENERIC, GSHitGroup.HEAD, GSHitGroup.CHEST, GSHitGroup.STOMACH, GSHitGroup.ARM,
-	GSHitGroup.LEG, GSHitGroup.NECK, GSHitGroup.HAND, GSHitGroup.FOOT, GSHitGroup.KNEE]
-var _group_index: Dictionary[StringName, int] = {}
-var _scales := PackedFloat64Array()
-var _types_sent := -1
 var _rules_sent: Dictionary[String, Variant] = {}
 var _materials: Array[StringName] = []
 var _walls: GSPenetration = null
@@ -98,11 +58,19 @@ func open(sim_world: Object) -> bool:
 	if sim_world == null or not sim_world.has_method(&"set_space") or not sim_world.has_method(&"shots"):  # perf-lint: allow dynamic_call once per world
 		return false
 	world = sim_world
+	_takes_guests = sim_world.has_method(&"set_guest")  # perf-lint: allow dynamic_call once per world
+	_tells_stale = sim_world.has_method(&"stale_targets")  # perf-lint: allow dynamic_call once per world
 	return true
 
 
 ## Forgets what was sent: the world was bound to another table, or the manager is a new one.
 func reset() -> void:
+	if world != null:
+		for id in _guest_order:
+			world.remove_guest(id)
+	_guests.clear()
+	_guest_order.clear()
+	_sets_seen = -1
 	_seats.clear()
 	_order.clear()
 	_rigs_owed = true
@@ -133,192 +101,6 @@ func owe(id: int) -> void:
 func prepare() -> void:
 	if manager != null:
 		defs.call(&"type_of", manager.damage_type(&""))  # perf-lint: allow dynamic_call once per tick; gs-weapon is reached by name
-
-
-## After the exporter's refresh and before the orders: every entity's rig and target.
-func seat(ids: PackedInt64Array) -> void:
-	if manager == null:
-		return
-	if ids != _order:
-		_reseat(ids)
-	for id in _order:
-		var s: Seat = _seats[id]
-		_look(s)
-	if _rigs_owed:
-		_send_rigs()
-	for id in _order:
-		var s: Seat = _seats[id]
-		if s.owed and s.health != null and s.set_node != null:
-			s.owed = not world.set_target(id, _order.find(id), {"alive": s.health.alive}, s.immune)  # perf-lint: allow alloc only for a target that changed
-	_send_types()
-
-
-func _reseat(ids: PackedInt64Array) -> void:
-	var kept: Dictionary[int, Seat] = {}  # perf-lint: allow alloc only when somebody joined or left
-	for id in ids:
-		var s: Seat = _seats.get(id)
-		if s == null:
-			s = Seat.new()  # perf-lint: allow alloc only when somebody joined or left
-			s.id = id
-		s.owed = true
-		kept[id] = s
-	_seats = kept
-	_order = ids.duplicate()  # perf-lint: allow alloc only when somebody joined or left
-	_rigs_owed = true
-
-
-## What of [param s] changed since it was sent.
-func _look(s: Seat) -> void:
-	var health := manager.health_of(s.id)
-	if health != s.health:
-		s.health = health
-		s.owed = true
-	if health != null:
-		if health.alive and not s.was_alive:
-			s.owed = true
-		s.was_alive = health.alive
-	if not _rig_stands(s):
-		_rigs_owed = true
-		s.owed = true
-	var immune := _immune(s.id)
-	if immune != s.immune:
-		s.immune = immune
-		s.owed = true
-
-
-func _rig_stands(s: Seat) -> bool:
-	var set_node := manager.hitboxes_of(s.id)
-	if set_node != s.set_node:
-		return false
-	if set_node == null:
-		return true
-	var owner := set_node.entity_owner()
-	return set_node.hitboxes().size() == s.boxes.size() and (owner.get_instance_id() if owner != null else 0) == s.owner_id
-
-
-func _immune(id: int) -> PackedInt64Array:
-	var out := PackedInt64Array()
-	var immunity := manager.resolver.immunity
-	if immunity == null:
-		return out
-	for kind: StringName in immunity.kinds_of(id):
-		out.append(-1 if kind == GSDamageImmunity.ALL else int(defs.call(&"type_of", manager.damage_type(kind))))  # perf-lint: allow dynamic_call only for an entity with immunities
-	return out
-
-
-func _send_rigs() -> void:
-	_sets.clear()
-	_boxes.clear()
-	_ratios.clear()
-	for id in _order:
-		_rig_rows(_seats[id], _sets, _boxes)
-		_ratios.append(crouch_ratio if is_finite(crouch_ratio) else 1.0)
-	_rigs_owed = not world.set_rigs(_sets, _boxes, _ratios)
-
-
-## The rigs again when a body with boxes beside its axis faces elsewhere than it did when they were sent.
-func _turn_rigs() -> bool:
-	var turned := false
-	for i in _order.size():
-		var s: Seat = _seats[_order[i]]
-		if s.set_node == null or s.health == null or s.upright:
-			continue
-		var turn := (s.set_node.get_parent() as Node3D).global_basis
-		if turn != s.turn:
-			s.turn = turn
-			_put_transform(_sets, i * SET_ROW + 7, Transform3D(turn, Vector3.ZERO) * s.set_node.transform)
-			turned = true
-	return not turned or world.set_rigs(_sets, _boxes, _ratios)
-
-
-func _rig_rows(s: Seat, sets: PackedFloat64Array, boxes: PackedFloat64Array) -> void:
-	s.set_node = manager.hitboxes_of(s.id)
-	s.boxes.clear()
-	s.owner_id = 0
-	s.turn = Basis.IDENTITY
-	var at := sets.size()
-	sets.resize(at + SET_ROW)
-	sets[at] = float(s.id)
-	_put_transform(sets, at + 7, Transform3D.IDENTITY)
-	if s.set_node == null:
-		return
-	var owner := s.set_node.entity_owner()
-	s.owner_id = owner.get_instance_id() if owner != null else 0
-	s.boxes.assign(s.set_node.hitboxes())
-	sets[at + 1] = float(s.boxes.size())
-	sets[at + 2] = s.set_node.bounds_offset.x
-	sets[at + 3] = s.set_node.bounds_offset.y
-	sets[at + 4] = s.set_node.bounds_offset.z
-	sets[at + 5] = s.set_node.bounds_radius
-	_put_transform(sets, at + 7, s.set_node.transform)
-	s.upright = _on_axis(s.set_node.transform) and is_zero_approx(Vector2(s.set_node.bounds_offset.x, s.set_node.bounds_offset.z).length())
-	for box in s.boxes:
-		s.upright = s.upright and box.shape != GSHitbox.Shape.BOX and _on_axis(box.transform)
-		_box_row(box, boxes)
-
-
-static func _on_axis(t: Transform3D) -> bool:
-	return is_zero_approx(t.origin.x) and is_zero_approx(t.origin.z) and t.basis.y.is_equal_approx(Vector3.UP)
-
-
-func _box_row(box: GSHitbox, boxes: PackedFloat64Array) -> void:
-	var b := boxes.size()
-	boxes.resize(b + BOX_ROW)
-	boxes[b] = float(box.shape)
-	boxes[b + 1] = box.radius
-	boxes[b + 2] = box.height
-	boxes[b + 3] = box.half_extents.x
-	boxes[b + 4] = box.half_extents.y
-	boxes[b + 5] = box.half_extents.z
-	boxes[b + 6] = box.damage_scale
-	boxes[b + 7] = float(box.precedence)
-	boxes[b + 8] = float(_group_number(box.effective_group()))
-	boxes[b + 9] = NAN
-	boxes[b + 10] = NAN
-	if is_finite(crouch_ratio):
-		# The standing figures, noted once: a box read while its owner crouches is already short.
-		if not box.has_meta(&"stand_y"):
-			box.set_meta(&"stand_y", box.position.y)
-			box.set_meta(&"stand_h", box.height)
-		boxes[b + 9] = float(box.get_meta(&"stand_y"))
-		boxes[b + 10] = float(box.get_meta(&"stand_h"))
-	_put_transform(boxes, b + 11, box.transform)
-
-
-static func _put_transform(out: PackedFloat64Array, at: int, t: Transform3D) -> void:
-	for row in 3:
-		out[at + row * 3] = t.basis.x[row]
-		out[at + row * 3 + 1] = t.basis.y[row]
-		out[at + row * 3 + 2] = t.basis.z[row]
-		out[at + 9 + row] = t.origin[row]
-
-
-func _group_number(group: StringName) -> int:
-	if _group_index.is_empty():
-		for i in _groups.size():
-			_group_index[_groups[i]] = i
-	if not _group_index.has(group):
-		_group_index[group] = _groups.size()
-		_groups.append(group)
-	return _group_index[group]
-
-
-## The damage types and the hit groups' scales. The exporter sends them too, so it is told the scales.
-func _send_types() -> void:
-	var groups := manager.resolver.hit_groups
-	var scales := PackedFloat64Array()
-	if groups != null:
-		for group in groups.names():
-			_group_number(StringName(group))  # perf-lint: allow alloc once per tick, one per hit group
-		for group in _groups:
-			scales.append(groups.multiplier(group))
-	var known: int = defs.types.size()
-	if known == _types_sent and scales == _scales:
-		return
-	exporter.hit_groups = scales
-	if world.set_damage_types(defs.type_rows(), scales):
-		_types_sent = known
-		_scales = scales
 
 
 ## Why this tick's shots stay in script, or "" when the world may run them: everything it reads is then sent.
@@ -355,61 +137,6 @@ func _hooks() -> String:
 	if trace._world == null or trace.material_shape_fn.is_valid() or not trace.exclude_rids.is_empty():
 		return "the trace is unbound, names materials by shape or leaves bodies out"
 	return ""
-
-
-## Rigs as they stand now, and every target's vitals and standing.
-func _send_bodies() -> String:
-	var targets := 0
-	for id in _order:
-		var s: Seat = _seats[id]
-		if s.set_node == null or s.health == null:
-			continue
-		if s.owed or not _rig_stands(s):
-			return "a target changed within the tick"
-		var why := _posed(s)
-		if not why.is_empty():
-			return why
-		targets += 1
-		if not send_vitals(s.id):
-			return "a target was refused"
-		if standing.is_valid():
-			var row: PackedFloat64Array = standing.call(id)  # perf-lint: allow dynamic_call the game's hook, only on a tick with a shot
-			world.set_standing(id, row[0], row[1], row[2] != 0.0, int(row[3]))
-	if not _turn_rigs():
-		return "the turned rigs were refused"
-	if targets != manager._set_list.size():
-		return "a hit box set that is not a player's"
-	world.set_calm(calm, world_passes_guard)
-	return ""
-
-
-func _posed(s: Seat) -> String:
-	var root := s.set_node.get_parent() as Node3D
-	if root == null:
-		return "a hit box set without a body"
-	var turn := root.global_basis
-	if not (turn.y.is_equal_approx(Vector3.UP) and turn.is_conformal()):
-		return "a target's body leans or is scaled"
-	if s.set_node.enabled != s.health.alive:
-		return "a living target's zones are off, or a dead one's on"
-	for box in s.boxes:
-		if not box.enabled or box.get_parent() != s.set_node:
-			return "a hit box is off or hangs elsewhere"
-	return ""
-
-
-## [param id]'s health as the script has it, sent again after the script resolved a shot in between.
-func send_vitals(id: int) -> bool:
-	var h: GSHealth = _seats[id].health
-	return world.set_vitals(id, PackedFloat64Array([h.health, h.max_health, h.overheal_cap, h.armour, h.max_armour,  # perf-lint: allow alloc only on a tick with a shot
-		float(h.alive), float(h.invulnerable), float(h.invulnerable_until_tick), float(h.cannot_die), h.last_stand_health,
-		float(h.spawn_protection_ticks), float(h.regen_delay_ticks()), float(h.last_damage_tick), h.damage_taken]))
-
-
-func resend_vitals() -> void:
-	for id in _order:
-		if _seats[id].health != null and _seats[id].set_node != null:
-			send_vitals(id)
 
 
 ## Each weapon's rounds, and proof that no listener changed a shot since the world fired it.
@@ -638,7 +365,7 @@ func _damage_at(at: int, shot: GSShot) -> GSDamage:
 	if r[at + 25] != 0.0:
 		damage.context["traded"] = true
 	var box := int(r[at + 24])
-	var s: Seat = _seats.get(damage.victim)
+	var s := _seat_of(damage.victim)
 	if box >= 0 and s != null and box < s.boxes.size():
 		_name_box(damage, s.boxes[box])
 	var code := int(r[at + 20])

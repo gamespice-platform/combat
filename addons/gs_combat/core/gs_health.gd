@@ -53,15 +53,24 @@ signal protection_changed
 	set(value):
 		if max_health != value:
 			max_health = value
+			guard_revision += 1
 			regen_changed.emit()
 
 ## Ceiling for overheal. Below [member max_health] it is treated as equal to it —
 ## a game that does not want overheal leaves this at zero.
-@export_range(0.0, 10000.0, 1.0) var overheal_cap: float = 0.0
+@export_range(0.0, 10000.0, 1.0) var overheal_cap: float = 0.0:
+	set(value):
+		if overheal_cap != value:
+			overheal_cap = value
+			guard_revision += 1
 
 @export_group("Armour")
 
-@export_range(0.0, 10000.0, 1.0) var max_armour: float = 100.0
+@export_range(0.0, 10000.0, 1.0) var max_armour: float = 100.0:
+	set(value):
+		if max_armour != value:
+			max_armour = value
+			guard_revision += 1
 
 @export_group("Regeneration")
 
@@ -77,6 +86,7 @@ signal protection_changed
 	set(value):
 		if regen_delay_sec != value:
 			regen_delay_sec = value
+			guard_revision += 1
 			regen_changed.emit()
 
 ## Regeneration stops here rather than at [member max_health]. Zero means
@@ -90,13 +100,18 @@ signal protection_changed
 @export_group("Rules")
 
 ## Ticks of invulnerability granted by [method reset]. Spawn protection.
-@export_range(0, 600, 1) var spawn_protection_ticks: int = 0
+@export_range(0, 600, 1) var spawn_protection_ticks: int = 0:
+	set(value):
+		if spawn_protection_ticks != value:
+			spawn_protection_ticks = value
+			guard_revision += 1
 
 ## Refuse all damage. For spectators, warmup, and the noclip case.
 @export var invulnerable: bool = false:
 	set(value):
 		if value != invulnerable:
 			invulnerable = value
+			guard_revision += 1
 			protection_changed.emit()
 
 ## Take damage but never die from it: health stops at [member last_stand_health].
@@ -106,10 +121,18 @@ signal protection_changed
 ## still lets an attacker see they landed — which is the whole reason to prefer it to god
 ## mode when testing a weapon or a fall. The damage event records what was actually lost,
 ## so a scoreboard does not credit the part that would have killed them.
-@export var cannot_die: bool = false
+@export var cannot_die: bool = false:
+	set(value):
+		if cannot_die != value:
+			cannot_die = value
+			guard_revision += 1
 
 ## Where [member cannot_die] stops health. Above zero, or it would be death.
-@export_range(0.1, 100.0, 0.1) var last_stand_health: float = 1.0
+@export_range(0.1, 100.0, 0.1) var last_stand_health: float = 1.0:
+	set(value):
+		if last_stand_health != value:
+			last_stand_health = value
+			guard_revision += 1
 
 ## Current health. Zero or below means dead.
 var health: float = 100.0
@@ -131,7 +154,12 @@ var invulnerable_until_tick: int = -1:
 	set(value):
 		if value != invulnerable_until_tick:
 			invulnerable_until_tick = value
+			guard_revision += 1
 			protection_changed.emit()
+
+## Rises with every write that changes what damage does here, [member health], [member armour], [member alive] and
+## [member last_damage_tick] aside: a host that keeps a copy sends it again when this moved.
+var guard_revision: int = 0
 
 ## Total damage taken this life. For a scoreboard and for tests.
 var damage_taken: float = 0.0
@@ -158,6 +186,7 @@ func set_tick_rate(rate: int) -> void:
 	var held := maxi(1, rate)
 	if held != _tick_rate:
 		_tick_rate = held
+		guard_revision += 1
 		regen_changed.emit()
 
 
