@@ -110,10 +110,7 @@ func _step_world(hit: GSHitbox.Hit, can_pass: bool) -> bool:
 	# has shot() is told where the round was going and whose it was instead: a loose prop is pushed by it.
 	var pane := hit.collider as Node
 	if pane != null and pane.has_method(&"hurt") and pane.has_method(&"is_broken"):
-		if pane.has_method(&"shot"):
-			pane.call(&"shot", _shot.damage * m.config.damage_scale, hit.point, _direction, _shot.attacker)
-		else:
-			pane.call(&"hurt", _shot.damage * m.config.damage_scale, hit.point, &"bullet")
+		pane.callv(&"shot" if pane.has_method(&"shot") else &"hurt", [_shot.damage * m.config.damage_scale, hit.point] + ([_direction, _shot.attacker] if pane.has_method(&"shot") else [&"bullet"]))
 		if bool(pane.call(&"is_broken")):
 			_own_skip()
 			_skip.append(pane)
