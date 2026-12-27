@@ -67,7 +67,7 @@ var _tells_stale := false
 var _turns: Object = ClassDB.instantiate(&"GSSimBodyTurns") if ClassDB.class_exists(&"GSSimBodyTurns") else null
 ## The manager's stamps as of the last look at every seat; [member _stamps_tell] when nothing can change behind them.
 var _stamps_tell := false
-## `_turns` holds every target as it was last looked at (gs-sim 132), so a tick on which none moved visits no seat.
+## `_turns` holds every target as it was last looked at (gs-sim 133), so a tick on which none moved visits no seat.
 var _held := false
 var _held_targets := 0
 var _holds: bool = _turns != null and _turns.has_method(&"hold")

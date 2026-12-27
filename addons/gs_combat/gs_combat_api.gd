@@ -28,6 +28,6 @@ extends RefCounted
 # 14: GSCombatManager.healths_revision and GSDamageImmunity.revision (the native world looks a target up again only when one
 #     moved); how the targets' bodies stand is read by gs-sim's GSSimBodyTurns (level 67).
 # 15: gs_combat_native_world.gd `standing_moved` and `ask_all()`; a tick on which no target moved visits none (gs-sim
-#     level 132, GSSimBodyTurns.hold and still).
+#     level 133, GSSimBodyTurns.hold and still).
 const LEVEL := 15
 const OLDEST := 1
