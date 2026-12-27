@@ -245,6 +245,14 @@ class TestPane extends StaticBody3D:
 		return broken
 
 
+class TestLoose extends TestPane:
+	var along := Vector3.ZERO
+	var by := 0
+	func shot(_amount: float, _point: Vector3, direction: Vector3, attacker: int) -> void:
+		along = direction
+		by = attacker
+
+
 ## A world with one pane whose collider outlives its breaking, as a real one can.
 class PaneTrace extends GSTraceFlat:
 	var pane: TestPane
@@ -288,6 +296,18 @@ func _test_broken_pane_stays_open() -> void:
 	manager.resolve_shot(second)
 	_check(second.damages.size() == 1, "the next shot through the broken pane hits too")
 	_check(trace.pane.hurts == 2, "and hurts it again only on its own pass, not on the reverse ray")
+
+	var loose := TestLoose.new()
+	trace.pane.free()
+	trace.pane = loose
+	var third := _rifle_shot(1, 102, 3)
+	third.origin = Vector3(0.0, 1.0, 0.0)
+	third.direction = Vector3.FORWARD
+	third.tick = 102
+	third.scatter()
+	manager.resolve_shot(third)
+	_check(loose.by == third.attacker and loose.along.is_equal_approx(Vector3.FORWARD), "one with shot() is told whose round it was and where it was going")
+	_check(loose.hurts == 0, "and is not hurt() by the same round")
 
 	manager.queue_free()
 	remove_child(manager)

@@ -85,6 +85,7 @@ gs-combat names no class outside gs-core: not gs-net, gs-weapon, gs-player-contr
 
 - `GSCombatNetSync` describes what to replicate as data, with type names as strings (`"UINT"`, `"BOOL"`), which a bridge resolves with `GSNetVar.Type[spec.type]`. The ~30-line `GSNetBehaviour` that joins it to GameSpice Net belongs in the game; the worked example is in `GSCombatNetSync`'s class documentation.
 - Lag compensation is two `Callable`s.
+- What a shot breaks is found by its methods. A collider with `hurt(damage, point, kind)` and `is_broken()` is a pane: it takes the damage, and the round goes on once it is broken. One that also has `shot(damage, point, direction, attacker)` is given that instead of `hurt`: a loose prop (GameSpice Props' `GSPropPhysField`) is pushed along the shot, and whoever sets a barrel off gets the credit.
 - Movement state is pushed into GameSpice Weapon's `GSWeaponContext` by the host rather than read out of a controller. An interpolated position differs between client and server by design, and feeding it to the spread would make the spread differ too.
 
 ## Deliberately not here

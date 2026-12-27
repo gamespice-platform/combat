@@ -106,10 +106,14 @@ func _advance(to: Vector3, distance: float) -> bool:
 
 ## A wall, pane or open sky hit. True to keep walking.
 func _step_world(hit: GSHitbox.Hit, can_pass: bool) -> bool:
-	# A pane (anything with hurt() and is_broken()) takes the shot's damage and lets it through once broken.
+	# A pane (anything with hurt() and is_broken()) takes the shot's damage and lets it through once broken. One that also
+	# has shot() is told where the round was going and whose it was instead: a loose prop is pushed by it.
 	var pane := hit.collider as Node
 	if pane != null and pane.has_method(&"hurt") and pane.has_method(&"is_broken"):
-		pane.call(&"hurt", _shot.damage * m.config.damage_scale, hit.point, &"bullet")
+		if pane.has_method(&"shot"):
+			pane.call(&"shot", _shot.damage * m.config.damage_scale, hit.point, _direction, _shot.attacker)
+		else:
+			pane.call(&"hurt", _shot.damage * m.config.damage_scale, hit.point, &"bullet")
 		if bool(pane.call(&"is_broken")):
 			_own_skip()
 			_skip.append(pane)
