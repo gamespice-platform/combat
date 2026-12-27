@@ -16,6 +16,8 @@ extends Node
 ## and an authoritative server must reach the same number from the same tick — and
 ## [method Time.get_ticks_msec] on two machines never does.
 
+const HealthBatch := preload("gs_health_batch.gd")
+
 # No log channel: per-hit state on every damageable thing, whose every change is a
 # signal. GSCombatManager logs each hit it applies, at DEBUG, with the whole damage
 # record; a line from here as well would be the same hit twice.
@@ -341,22 +343,7 @@ func revive(fraction: float = 1.0) -> void:
 ## a predicted entity is ticked by the simulation loop, and calling it from
 ## [method Node._process] as well would run it twice at different rates.
 func tick(current_tick: int, delta: float) -> void:
-	if not alive or regen_per_second <= 0.0:
-		return
-
-	if current_tick - last_damage_tick < regen_delay_ticks():
-		return
-
-	var ceiling := regen_ceiling if regen_ceiling > 0.0 else max_health
-
-	if health >= ceiling:
-		return
-
-	var before := health
-	health = minf(ceiling, health + regen_per_second * delta)
-
-	if health > before:
-		healed.emit(health - before, 0)
+	HealthBatch.tick_one(self, current_tick, delta)
 
 
 ## Takes the health another owner of [method tick]'s arithmetic stepped to, in place of calling it: [signal healed]

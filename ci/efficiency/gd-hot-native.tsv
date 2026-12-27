@@ -22,7 +22,6 @@ addons/gs_combat/core/gs_health.gd::regen_delay_ticks::hot_gdscript	1
 addons/gs_combat/core/gs_health.gd::regen_to::hot_gdscript	4
 addons/gs_combat/core/gs_health.gd::revive::hot_gdscript	6
 addons/gs_combat/core/gs_health.gd::set_tick_rate::hot_gdscript	5
-addons/gs_combat/core/gs_health.gd::tick::hot_gdscript	11
 addons/gs_combat/core/gs_health.gd::tick_rate::hot_gdscript	1
 addons/gs_combat/core/gs_hit_group.gd::defaults::hot_gdscript	11
 addons/gs_combat/core/gs_hit_group.gd::has::hot_gdscript	1
@@ -107,7 +106,6 @@ addons/gs_combat/gs_combat_manager.gd::limb_threshold::hot_gdscript	1
 addons/gs_combat/gs_combat_manager.gd::pass_through_sets::hot_gdscript	3
 addons/gs_combat/gs_combat_manager.gd::resolve_shot::hot_gdscript	29
 addons/gs_combat/gs_combat_manager.gd::set_tracer::hot_gdscript	7
-addons/gs_combat/gs_combat_manager.gd::tick::hot_gdscript	4
 addons/gs_combat/gs_pellet_tracer.gd::_advance::hot_gdscript	7
 addons/gs_combat/gs_pellet_tracer.gd::_own_skip::hot_gdscript	3
 addons/gs_combat/gs_pellet_tracer.gd::_ricochet::hot_gdscript	15

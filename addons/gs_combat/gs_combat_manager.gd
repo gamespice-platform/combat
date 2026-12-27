@@ -24,6 +24,8 @@ extends GSCombatBase
 ## manager.resolve_shot(shot, client_view_tick)
 ## [/codeblock]
 
+const HealthBatch := preload("core/gs_health_batch.gd")
+
 # Loaded by path, not named: the tracer and the cvars name this class back, and a script loop
 # keeps every script in it in memory for good (Godot 4.7).
 const _TRACER_PATH := "res://addons/gs_combat/gs_pellet_tracer.gd"
@@ -728,10 +730,7 @@ func _entity_id_of(node: Node) -> int:
 ## Not automatic: a predicted entity is ticked by the simulation loop, and doing it
 ## here as well would run it twice at two different rates.
 func tick(current_tick: int, delta: float) -> void:
-	for key in _healths.keys():
-		var health: GSHealth = _healths[key]
-		if health != null and is_instance_valid(health):
-			health.tick(current_tick, delta)
+	HealthBatch.tick(_healths, current_tick, delta)
 
 
 # --- Diagnostics -----------------------------------------------------------
