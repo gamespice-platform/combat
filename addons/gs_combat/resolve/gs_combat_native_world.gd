@@ -74,6 +74,8 @@ func reset() -> void:
 	_seats.clear()
 	_order.clear()
 	_rigs_owed = true
+	_held = false
+	_ask_all = true
 	_types_sent = -1
 	_scales = PackedFloat64Array()
 	_rules_sent.clear()
@@ -95,6 +97,7 @@ func owe(id: int) -> void:
 	var seat_of: Seat = _seats.get(id)
 	if seat_of != null:
 		seat_of.owed = true
+		_held = false
 
 
 ## Before the exporter's refresh: the plain type is numbered with the weapons' own.

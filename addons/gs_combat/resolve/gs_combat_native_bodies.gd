@@ -45,6 +45,9 @@ var exporter: Object = null
 var defs: Object = null
 ## `(id) -> PackedFloat64Array [dealt, taken, safe, guarded until tick]`: what [member adjust_known] does, as numbers.
 var standing: Callable = Callable()
+## `() -> PackedInt64Array`: whose [member standing] may answer otherwise than when it was last asked, each named once.
+## Unset, every target is asked on every tick with a shot.
+var standing_moved: Callable = Callable()
 ## Nothing hurts anybody (warmup), and whether world damage goes through spawn protection.
 var calm := false
 var world_passes_guard := false
@@ -64,6 +67,12 @@ var _tells_stale := false
 var _turns: Object = ClassDB.instantiate(&"GSSimBodyTurns") if ClassDB.class_exists(&"GSSimBodyTurns") else null
 ## The manager's stamps as of the last look at every seat; [member _stamps_tell] when nothing can change behind them.
 var _stamps_tell := false
+## `_turns` holds every target as it was last looked at (gs-sim 132), so a tick on which none moved visits no seat.
+var _held := false
+var _held_targets := 0
+var _holds: bool = _turns != null and _turns.has_method(&"hold")
+## Every target is asked how it stands on the next tick with a shot.
+var _ask_all := true
 var _sets_stamp := -1
 var _healths_stamp := -1
 var _immunity: GSDamageImmunity = null
@@ -79,7 +88,13 @@ var _scales := PackedFloat64Array()
 var _types_sent := -1
 
 
+## [member standing_moved] lost track of who moved: every target is asked again.
+func ask_all() -> void:
+	_ask_all = true
+
+
 ## After the exporter's refresh and before the orders: every entity's rig and target.
+# native-twin: GSSimBodyTurns.still
 func seat(ids: PackedInt64Array) -> void:
 	if manager == null:
 		return
@@ -90,6 +105,10 @@ func seat(ids: PackedInt64Array) -> void:
 	if not is_same(crouch_ratio, _ratio_sent):
 		_owe_rigs()
 	var quiet := _quiet()
+	if quiet and _hold() and _turns.still(false):
+		_send_types()
+		return
+	_held = false
 	for id in _order:
 		var s: Seat = _seats[id]
 		if not quiet or not _settled(s):
@@ -109,6 +128,38 @@ func seat(ids: PackedInt64Array) -> void:
 			s.owed = not world.set_target(s.id, i, {"alive": s.health.alive}, s.immune)  # perf-lint: allow alloc only for a target that changed
 	_send_guests()
 	_send_types()
+
+
+## Whether `_turns` holds every target as it stands here. Not while something is still to be sent, nor for a rig or an
+## immunity that has to be looked at each tick.
+func _hold() -> bool:
+	if _held or not _holds or _rigs_owed:
+		return _held and not _rigs_owed
+	var healths: Array  # perf-lint: allow untyped_array only when a target changed; the native side takes a plain array
+	var numbers := PackedInt64Array()
+	_held_targets = 0
+	if _hold_seats(_order, _seats, 0, healths, numbers) and _hold_seats(_guest_order, _guests, 1, healths, numbers):
+		_held = _turns.hold(healths, numbers)
+	return _held
+
+
+# hot-script: only after a target changed
+func _hold_seats(ids: PackedInt64Array, seats: Dictionary[int, Seat], guest: int, healths: Array, numbers: PackedInt64Array) -> bool:  # perf-lint: allow untyped_array only when a target changed
+	for id in ids:
+		var s := seats[id]
+		if s.health == null or s.set_node == null:
+			if guest != 0:
+				return false
+			healths.append(null)
+			numbers.append_array([0, 0, 0, 0, 0])  # perf-lint: allow alloc only after a target changed
+			continue
+		if s.owed or s.rig_owed or not s.stock or s.misfit or not s.immune.is_empty():
+			return false
+		var asked := s.told and not (standing.is_valid() and s.stood.is_empty())
+		healths.append(s.health)
+		numbers.append_array([int(s.was_alive), s.rig_seen, s.owner_id, s.guard_seen if asked else -1, guest])  # perf-lint: allow alloc only after a target changed
+		_held_targets += 1
+	return true
 
 
 ## No set, health or immunity came, went or was written since [method _note_stamps].
@@ -137,6 +188,7 @@ func _rig_unmoved(s: Seat) -> bool:
 
 
 func _owe_rigs() -> void:
+	_held = false
 	_ratio_sent = crouch_ratio
 	_rigs_owed = true
 	for id in _order:
@@ -270,6 +322,7 @@ func _send_rigs() -> void:
 
 ## The bodies `GSSimBodyTurns` reads, in the rigs' order. A guest's own transform goes over whole, so it is never turned.
 func _send_turns() -> void:
+	_held = false
 	var nodes: Array  # perf-lint: allow untyped_array only when a rig changed; the native side takes a plain array
 	var upright := PackedByteArray()
 	for id in _order:
@@ -419,6 +472,9 @@ func _send_bodies() -> String:
 	if _turns != null and _turns.check() >= 0:
 		return "a target's body is missing, leans or is scaled"
 	var quiet := _quiet()
+	if quiet and _tells_stale and _none_asked() and _hold() and _turns.still(true):
+		_ask_moved()
+		return _send_turned(_held_targets)
 	var targets := 0
 	for id in _order:
 		var s: Seat = _seats[id]
@@ -436,6 +492,12 @@ func _send_bodies() -> String:
 		if not why.is_empty():
 			return why
 		targets += 1
+	_ask_all = false
+	return _send_turned(targets)
+
+
+## The rest of [method _send_bodies], the same however the [param targets] were looked at.
+func _send_turned(targets: int) -> String:
 	if not _turn_rigs():
 		return "the turned rigs were refused"
 	if targets != manager._set_list.size():
@@ -444,6 +506,21 @@ func _send_bodies() -> String:
 		return "a target that is no player was refused"
 	world.set_calm(calm, world_passes_guard)
 	return ""
+
+
+## Whether [method _ask_moved] can stand for asking every target.
+func _none_asked() -> bool:
+	return not standing.is_valid() or (standing_moved.is_valid() and not _ask_all)
+
+
+func _ask_moved() -> void:
+	if not standing.is_valid():
+		return
+	var moved: PackedInt64Array = standing_moved.call()  # perf-lint: allow dynamic_call the game's hook, once on a tick with a shot
+	for id in moved:
+		var s := _seat_of(id)
+		if s != null and s.set_node != null and s.health != null:
+			_stand(s)
 
 
 func _send_body(s: Seat, quiet: bool) -> String:
@@ -463,6 +540,7 @@ func _ask_stale() -> void:
 		var s := _seat_of(id)
 		if s != null:
 			s.told = false
+			_held = false
 
 
 func _seat_of(id: int) -> Seat:
@@ -474,6 +552,7 @@ func _seat_of(id: int) -> Seat:
 ## (alive, health, armour, the last hurt) is not looked at.
 func _tell(s: Seat) -> bool:
 	if not _tells_stale or not s.told or s.guard_seen != s.health.guard_revision:
+		_held = false
 		if not _send_vitals_of(s):
 			# The target is gone there: made again next tick.
 			s.owed = true
@@ -483,11 +562,15 @@ func _tell(s: Seat) -> bool:
 		s.told = true
 		s.guard_seen = s.health.guard_revision
 	if standing.is_valid():
-		var row: PackedFloat64Array = standing.call(s.id)  # perf-lint: allow dynamic_call the game's hook, only on a tick with a shot
-		if not _tells_stale or row != s.stood:
-			world.set_standing(s.id, row[0], row[1], row[2] != 0.0, int(row[3]))
-			s.stood = row
+		_stand(s)
 	return true
+
+
+func _stand(s: Seat) -> void:
+	var row: PackedFloat64Array = standing.call(s.id)  # perf-lint: allow dynamic_call the game's hook, only on a tick with a shot
+	if not _tells_stale or row != s.stood:
+		world.set_standing(s.id, row[0], row[1], row[2] != 0.0, int(row[3]))
+		s.stood = row
 
 
 ## Where the guests stand and how they are.
