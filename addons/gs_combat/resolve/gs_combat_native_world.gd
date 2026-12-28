@@ -12,13 +12,7 @@ extends "gs_combat_native_bodies.gd"
 ## count as traded for a native shot that saw them alive.
 
 const WORLD_API := 9
-const FIRED := 44
-const HURT := 26
-const MARK := 21
 const PHYSICS_TRACE := preload("../trace/gs_trace_physics.gd")
-## Native refusal codes, as [method GSDamage.refuse] words them; 2 and 5 are finished in [method _refusal].
-const REFUSALS: PackedStringArray = ["", "no damage type", "immune to ", "self damage is off", "friendly fire is off",
-	"below the minimum of ", "refused by the game", "no health", "victim is already dead", "victim is invulnerable", "spawn protection"]
 
 ## `(shooter, view_tick) -> PackedFloat64Array` rows `[id, feet xyz, crouch or -1]`; needed when the manager rewinds.
 var shown: Callable = Callable()
@@ -42,13 +36,8 @@ var _wall_materials: Dictionary = {}  # perf-lint: allow untyped_array a copy of
 var _wall_ricochets: Array = []  # perf-lint: allow untyped_array a copy of GSPenetration's own list
 var _wall_default := 0.0
 var _space_key: Array[int] = []
-var _pens: Dictionary[int, PackedFloat64Array] = {}
-var _zones: Dictionary[int, PackedFloat64Array] = {}
-var _hurts := PackedFloat64Array()
-var _marks := PackedFloat64Array()
-var _hurt_at: Dictionary[int, int] = {}
-var _mark_at: Dictionary[int, int] = {}
-var _dead: Dictionary[int, bool] = {}
+## The tick's shots in gs-sim: their rounds sent, their rows raised.
+var _rows: Object = ClassDB.instantiate(&"GSSimShotRows") if ClassDB.class_exists(&"GSSimShotRows") else null
 
 
 ## Takes [param sim_world]; false when it is too old for this.
@@ -79,11 +68,10 @@ func reset() -> void:
 	_types_sent = -1
 	_scales = PackedFloat64Array()
 	_rules_sent.clear()
-	_pens.clear()
-	_zones.clear()
+	if _rows != null:
+		_rows.reset()
 	_space_key.clear()
 	_walls = null
-	_clear_rows()
 
 
 func bind(to: GSCombatManager) -> void:
@@ -144,79 +132,7 @@ func _hooks() -> String:
 
 ## Each weapon's rounds, and proof that no listener changed a shot since the world fired it.
 func _send_rounds(fired: PackedFloat64Array, by_row: Dictionary[int, GSShot]) -> String:
-	var seen: Dictionary[int, PackedFloat64Array] = {}  # perf-lint: allow alloc only on a tick with a shot
-	for index in by_row:
-		var shot := by_row[index]
-		var at := index * FIRED
-		if shot.deferred or shot.tick < 0:
-			return "a round that flies"
-		if not _as_fired(fired, at, shot):
-			return "a listener changed the shot"
-		var believed: Vector3 = manager._origins.get(shot.attacker, shot.origin)
-		if believed.distance_to(shot.origin) > manager.config.max_origin_error:
-			return "a shot from somewhere else than its shooter"
-		var pen := _pen_of(shot)
-		if pen != null and not _same_walls(pen):
-			return "a round with its own table of materials"
-		var weapon := int(fired[at + 2])
-		var row := _pen_row(pen)
-		if seen.has(weapon) and seen[weapon] != row:
-			return "two kinds of round from one weapon in a tick"
-		seen[weapon] = row
-		var zones := _zone_row(pen)
-		if _pens.has(weapon) and _pens[weapon] == row and _zones[weapon] == zones:
-			continue
-		if not world.set_rounds(weapon, row, zones, false):
-			return "a weapon's rounds were refused"
-		_pens[weapon] = row
-		_zones[weapon] = zones
-	return ""
-
-
-static func _as_fired(fired: PackedFloat64Array, at: int, shot: GSShot) -> bool:
-	return shot.attacker == int(fired[at]) \
-		and shot.origin.is_equal_approx(Vector3(fired[at + 6], fired[at + 7], fired[at + 8])) \
-		and is_equal_approx(shot.damage, fired[at + 12]) and is_equal_approx(shot.max_range, fired[at + 14]) \
-		and shot.pellets.size() == int(fired[at + 26]) - int(fired[at + 25]) \
-		and is_equal_approx(shot.splash_radius, fired[at + 17]) and is_equal_approx(shot.splash_damage, fired[at + 18])
-
-
-func _pen_of(shot: GSShot) -> GSPenetration:
-	var pen := shot.penetration
-	if pen == null or not manager.penetration_enabled or not pen.enabled():
-		return null
-	pen = pen.duplicate_scaled(manager.penetration_scale)
-	return pen if pen.enabled() else null
-
-
-## Resistances are the world's per surface: the first round's table is everybody's.
-func _same_walls(pen: GSPenetration) -> bool:
-	if _walls == null:
-		_walls = pen
-		_wall_materials = pen.materials.duplicate()  # perf-lint: allow alloc once per manager
-		_wall_ricochets = Array(pen.ricochet_materials)  # perf-lint: allow alloc once per manager
-		_wall_default = pen.default_resistance
-		_space_key.clear()
-		return true
-	return pen.default_resistance == _wall_default and pen.materials == _wall_materials and Array(pen.ricochet_materials) == _wall_ricochets  # perf-lint: allow alloc once per shot that goes through walls
-
-
-func _pen_row(pen: GSPenetration) -> PackedFloat64Array:
-	if pen == null:
-		return PackedFloat64Array()
-	return PackedFloat64Array([pen.power, pen.max_depth, pen.body_cost, pen.speed, pen.reference_speed, pen.min_damage,  # perf-lint: allow alloc once per shot
-		float(pen.max_passes), pen.ricochet_angle, pen.ricochet_keep, float(pen.max_ricochets),
-		float(manager.ricochet_enabled), float(manager.penetration_players)])
-
-
-func _zone_row(pen: GSPenetration) -> PackedFloat64Array:
-	var out := PackedFloat64Array()
-	if pen == null:
-		return out
-	for group in _groups:
-		var zone := group if manager.rules.hitzones else GSHitzone.coarse(group)
-		out.append(float(pen.body_zones.get(zone, pen.body_zones.get(String(zone), 1.0))))
-	return out
+	return _rows.send_rounds(self, world, fired, by_row, false)
 
 
 func _send_space() -> String:
@@ -278,193 +194,14 @@ func _send_rules() -> String:
 
 ## Runs the shots from row [param from] on. The row the script must resolve itself, or -1 when all are done.
 func run(from: int) -> int:
-	var stop: int = world.shots(from)
-	_hurts = world.hurts()
-	_marks = world.marks()
-	_hurt_at.clear()
-	_mark_at.clear()
-	for at in range(_hurts.size() - HURT, -1, -HURT):
-		_hurt_at[int(_hurts[at])] = at
-	for at in range(_marks.size() - MARK, -1, -MARK):
-		_mark_at[int(_marks[at])] = at
-	for index in world.refused():
-		_dead[index] = true
-	if stop >= 0:
-		handed_back += 1
-	return stop
+	return _rows.run(self, world, from)
 
 
 func _clear_rows() -> void:
-	_hurts.clear()
-	_marks.clear()
-	_hurt_at.clear()
-	_mark_at.clear()
-	_dead.clear()
+	if _rows != null:
+		_rows.clear()
 
 
 ## Row [param index]'s outcome on [param shot], applied and told as [method GSCombatManager.resolve_shot] does.
 func raise(index: int, shot: GSShot) -> void:
-	var m := manager
-	if _dead.has(index):
-		m._shots_refused += 1
-		m.shot_refused.emit(shot, "shooter is dead")
-		return
-	_raise_marks(index, shot)
-	var native_lost := PackedFloat64Array()
-	var at: int = _hurt_at.get(index, _hurts.size())
-	while at < _hurts.size() and int(_hurts[at]) == index:
-		shot.damages.append(_damage_at(at, shot))
-		native_lost.append(_hurts[at + 22])
-		at += HURT
-	# By index over what the world settled: a reflection is a row of its own there.
-	for i in native_lost.size():
-		_apply(shot.damages[i], native_lost[i])
-	m._shots_resolved += 1
-	shots += 1
-	if m.config.trace_shots:
-		for damage in shot.damages:
-			GSLog.debug(m.CHANNEL, "damage", damage.describe())
-	m.shot_resolved.emit(shot)
-
-
-func _apply(damage: GSDamage, native_lost: float) -> void:
-	if damage.refused:
-		return
-	var m := manager
-	var health := m.health_of(damage.victim)
-	if health == null:
-		return
-	health.apply(damage)
-	if damage.refused or absf(damage.health_lost - native_lost) > 0.01:
-		mismatches += 1
-		mismatch = "%d on %d: world %.3f, script %.3f %s" % [damage.attacker, damage.victim, native_lost, damage.health_lost, damage.refusal]  # perf-lint: allow string_build only when the two disagree
-	if damage.refused:
-		return
-	hits += 1
-	m.damage_applied.emit(damage)
-	m._emit_limb_hit(damage)
-	if damage.lethal:
-		kills += 1
-		m.entity_killed.emit(damage.victim, damage)
-
-
-func _damage_at(at: int, shot: GSShot) -> GSDamage:
-	var r := _hurts
-	var damage := GSDamage.make(int(r[at + 1]), int(r[at + 2]), r[at + 3], defs.type_at(int(r[at + 4])))
-	damage.hit_group = _groups[int(r[at + 5])]
-	damage.point = Vector3(r[at + 6], r[at + 7], r[at + 8])
-	damage.direction = Vector3(r[at + 9], r[at + 10], r[at + 11])
-	damage.distance = r[at + 12]
-	damage.weapon_id = shot.weapon_id
-	damage.tick = int(r[at + 14])
-	damage.critical = r[at + 15] != 0.0
-	if r[at + 16] > 0.0:
-		damage.context["penetrated"] = int(r[at + 16])
-		damage.context["wallbang"] = r[at + 17] != 0.0
-	if r[at + 18] != 0.0:
-		damage.context["ricochet"] = int(r[at + 18])
-	if r[at + 19] != 0.0:
-		damage.context["reflected_from"] = int(r[at + 19])
-	if r[at + 25] != 0.0:
-		damage.context["traded"] = true
-	var box := int(r[at + 24])
-	var s := _seat_of(damage.victim)
-	if box >= 0 and s != null and box < s.boxes.size():
-		_name_box(damage, s.boxes[box])
-	var code := int(r[at + 20])
-	if code > 0:
-		damage.refuse(_refusal(code, damage))
-	return damage
-
-
-static func _name_box(damage: GSDamage, box: GSHitbox) -> void:
-	damage.limb = box.limb
-	damage.context["entity"] = box.resolve_owner()
-	var hit := GSHitbox.Hit.new()  # perf-lint: allow alloc one per body a shot met
-	hit.point = damage.point
-	hit.hitbox = box
-	hit.group = damage.hit_group
-	hit.limb = box.limb
-	GSHitzone.annotate(damage, hit, damage.direction)
-
-
-func _refusal(code: int, damage: GSDamage) -> String:
-	var said := REFUSALS[mini(code, REFUSALS.size() - 1)]
-	if code == 2 and damage.type != null:
-		return said + String(damage.type.id)  # perf-lint: allow string_build refusal path only
-	if code == 5:
-		return said + "%.1f" % manager.rules.minimum  # perf-lint: allow string_build refusal path only
-	return said
-
-
-func _v(at: int) -> Vector3:
-	return Vector3(_marks[at], _marks[at + 1], _marks[at + 2])
-
-
-## Impacts, walls gone through and ricochets, and the trace's observers told what flew.
-func _raise_marks(index: int, shot: GSShot) -> void:
-	var trace := manager.trace
-	var flight := Flight.new(shot, trace.ray_observer)
-	var at: int = _mark_at.get(index, _marks.size())
-	while at < _marks.size() and int(_marks[at]) == index:
-		var e := at + 1
-		var pellet := int(_marks[e + 1])
-		match int(_marks[e]):
-			1:
-				shot.impacts.append(_v(e + 2))
-				flight.met(pellet, _v(e + 2))
-			3:
-				shot.penetrations.append({"pellet": pellet, "material": _materials[int(_marks[e + 14])], "thickness": _marks[e + 15],  # perf-lint: allow alloc one per wall gone through
-					"cost": _marks[e + 16], "entry": _v(e + 2), "exit": _v(e + 5), "entry_normal": _v(e + 8), "exit_normal": _v(e + 11),
-					"sheet": _marks[e + 17] != 0.0})
-			4:
-				shot.ricochets.append({"pellet": pellet, "material": _materials[int(_marks[e + 14])], "point": _v(e + 2),  # perf-lint: allow alloc one per ricochet
-					"normal": _v(e + 5), "angle": _marks[e + 15], "direction": _v(e + 8)})
-				flight.turned(pellet, _v(e + 2), _v(e + 8))
-		at += MARK
-	flight.done()
-	if shot.splash_radius > 0.0 and not shot.impacts.is_empty() and trace.sphere_observer.is_valid():
-		trace.sphere_observer.call(shot.impacts[0], shot.splash_radius)  # perf-lint: allow dynamic_call the trace's own hook, once per explosive shot
-
-
-## A shot's pellets as `ray_observer` hears them: one ray each, and one more per ricochet.
-class Flight extends RefCounted:
-	var _shot: GSShot
-	var _tell: Callable
-	var _pellet := -1
-	var _from := Vector3.ZERO
-	var _along := Vector3.ZERO
-	var _far := 0.0
-
-	func _init(shot: GSShot, tell: Callable) -> void:
-		_shot = shot
-		_tell = tell
-
-	func met(pellet: int, point: Vector3) -> void:
-		_to(pellet)
-		_far = _from.distance_to(point)
-
-	func turned(pellet: int, point: Vector3, along: Vector3) -> void:
-		_to(pellet)
-		_far = _from.distance_to(point)
-		_say()
-		_from = point
-		_along = along
-		_far = _shot.max_range
-
-	func done() -> void:
-		_to(_shot.pellets.size())
-
-	func _to(pellet: int) -> void:
-		while _pellet < pellet:
-			if _pellet >= 0:
-				_say()
-			_pellet += 1
-			if _pellet < _shot.pellets.size():
-				_from = _shot.origin
-				_along = _shot.pellets[_pellet]
-				_far = _shot.max_range
-
-	func _say() -> void:
-		if _tell.is_valid():
-			_tell.call(_from, _along, _far)  # perf-lint: allow dynamic_call the trace's own hook, once per pellet
+	_rows.raise(self, index, shot)
