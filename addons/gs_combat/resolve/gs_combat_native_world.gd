@@ -44,7 +44,7 @@ var _rows: Object = ClassDB.instantiate(&"GSSimShotRows") if ClassDB.class_exist
 func open(sim_world: Object) -> bool:
 	reset()
 	world = null
-	if sim_world == null or not sim_world.has_method(&"set_space") or not sim_world.has_method(&"shots"):  # perf-lint: allow dynamic_call once per world
+	if _rows == null or sim_world == null or not sim_world.has_method(&"set_space") or not sim_world.has_method(&"shots"):  # perf-lint: allow dynamic_call once per world
 		return false
 	world = sim_world
 	_takes_guests = sim_world.has_method(&"set_guest")  # perf-lint: allow dynamic_call once per world
