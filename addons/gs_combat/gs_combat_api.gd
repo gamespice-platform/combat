@@ -31,6 +31,6 @@ extends RefCounted
 #     level 133, GSSimBodyTurns.hold and still).
 # 16: a pane with shot(damage, point, direction, attacker) is given that by GSPelletTracer instead of hurt(damage, point,
 #     &"bullet"): a loose prop needs the direction and the shooter. The native world's targets are gs-sim's GSSimBodySeats
-#     (level 230).
+#     (level 235).
 const LEVEL := 16
 const OLDEST := 1
