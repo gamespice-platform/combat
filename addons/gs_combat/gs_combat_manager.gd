@@ -153,10 +153,10 @@ func _make_limiter() -> void:
 	_shot_limiter = GSRateLimiter.new(config.shots_per_second, config.shots_per_second)
 
 
-# Called by the native resolver while [member GSCombatConfig.trace_shots] is on.
-func _log_damages(shot: GSShot) -> void:
-	for damage in shot.damages:
-		GSLog.debug(CHANNEL, "damage", damage.describe())
+# Called by the native resolver for each damage of a shot while [member GSCombatConfig.trace_shots] is on.
+# hot-script: hook the trace_shots diagnostic, off unless an operator asks
+func _log_damage(damage: GSDamage) -> void:
+	GSLog.debug(CHANNEL, "damage", damage.describe())
 
 
 
@@ -180,6 +180,7 @@ func set_tracer(tracer: RefCounted) -> bool:
 ##
 ## Lives here, not in the trace or hitbox: only the manager has the attacker, the victim's id and the resolver's team_of together.
 ## Public for anything tracing outside [method resolve_shot]: pass the result as [member GSTrace.exclude] alongside the shooter.
+# native-twin: GSSimCombatShots.pass_through_sets
 func pass_through_sets(shot: GSShot) -> Array[GSHitboxSet]:
 	var out: Array[GSHitboxSet] = []  # perf-lint: allow alloc public copy for outside tracers; the native shot path builds its own skip list
 	if shot != null and _shots != null:
@@ -365,6 +366,7 @@ func _entity_id_of(node: Node) -> int:
 ##
 ## Not automatic: a predicted entity is ticked by the simulation loop, and doing it
 ## here as well would run it twice at two different rates.
+# native-twin: GSSimHealths.tick
 func tick(current_tick: int, delta: float) -> void:
 	HealthBatch.tick(_healths, current_tick, delta)
 

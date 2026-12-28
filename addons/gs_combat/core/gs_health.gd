@@ -342,6 +342,7 @@ func revive(fraction: float = 1.0) -> void:
 ## Safe to call on a dead or full entity; it does nothing. Not called automatically —
 ## a predicted entity is ticked by the simulation loop, and calling it from
 ## [method Node._process] as well would run it twice at different rates.
+# native-twin: GSSimHealths.tick_one
 func tick(current_tick: int, delta: float) -> void:
 	HealthBatch.tick_one(self, current_tick, delta)
 

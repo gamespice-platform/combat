@@ -26,12 +26,14 @@ var _bodies: Object = ClassDB.instantiate(&"GSSimBodySeats") if ClassDB.class_ex
 
 
 ## [member standing_moved] lost track of who moved: every target is asked again.
+# native-twin: GSSimBodySeats.ask_all
 func ask_all() -> void:
 	if _bodies != null:
 		_bodies.ask_all()
 
 
 ## After the exporter's refresh and before the orders: every entity's rig and target.
+# native-twin: GSSimBodySeats.seat
 func seat(ids: PackedInt64Array) -> void:
 	_bodies.seat(self, ids)
 
