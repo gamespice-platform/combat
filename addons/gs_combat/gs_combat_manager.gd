@@ -181,64 +181,10 @@ func set_tracer(tracer: RefCounted) -> bool:
 ## Lives here, not in the trace or hitbox: only the manager has the attacker, the victim's id and the resolver's team_of together.
 ## Public for anything tracing outside [method resolve_shot]: pass the result as [member GSTrace.exclude] alongside the shooter.
 func pass_through_sets(shot: GSShot) -> Array[GSHitboxSet]:
-	var out: Array[GSHitboxSet] = []  # perf-lint: allow alloc public copy for outside tracers; the per-shot path appends into the reused list
-	_append_pass_through(shot, out, _set_list)
+	var out: Array[GSHitboxSet] = []  # perf-lint: allow alloc public copy for outside tracers; the native shot path builds its own skip list
+	if shot != null and _shots != null:
+		_shots.call(&"pass_through_sets", self, shot, out)  # perf-lint: allow dynamic_call a native class reached by name
 	return out
-
-
-## [method pass_through_sets] appended to [param out] (the per-shot path fills the reused exclusion list, no new array), asking
-## only [param sets]: all of them, or those a tracer says can hold the muzzle.
-func _append_pass_through(shot: GSShot, out: Array, sets: Array[GSHitboxSet]) -> void:  # perf-lint: allow untyped_array takes the typed public list and the untyped trace exclusion list
-	if shot == null:
-		return
-
-	var use_rule := rules != null and rules.pass_through_team_mate_at_muzzle
-	# The broad rule goes to the resolver whatever pass_through_fn says: that callable replaces the muzzle question only.
-	var everywhere := rules != null and rules.pass_through_team_mates and resolver != null
-
-	if not pass_through_fn.is_valid() and not everywhere and (not use_rule or resolver == null):
-		return
-
-	var muzzle := shot.origin
-
-	for set_node in sets:
-		if set_node == null or not is_instance_valid(set_node):
-			continue
-
-		# Without the broad rule only a body holding the muzzle can pass: ask that first, it is cheap.
-		# The bounds sphere of contains_point inline, same arithmetic: nearly every body is far from the muzzle,
-		# and only a near one is asked the exact question (once, whichever branch needs it).
-		var holds := false
-		if not (set_node.global_transform * set_node.bounds_offset).distance_to(muzzle) > set_node.bounds_radius:
-			holds = set_node.contains_point(muzzle)
-
-		if not everywhere and not holds:
-			continue
-
-		var entity_id := _entity_id_of(set_node.entity_owner())
-
-		# The shooter's own set is excluded by the caller already; asking the policy about
-		# it would only invite a callable that returns false to shoot yourself.
-		if entity_id == shot.attacker:
-			continue
-
-		var passes := false
-
-		if everywhere and resolver.are_team_mates(shot.attacker, entity_id):
-			passes = true
-		elif everywhere and not holds:
-			continue
-		elif pass_through_fn.is_valid():
-			passes = bool(pass_through_fn.call(shot, set_node, entity_id))  # perf-lint: allow dynamic_call the game's pass-through policy, only for a body near the muzzle
-		elif use_rule and resolver != null:
-			passes = resolver.are_team_mates(shot.attacker, entity_id)
-
-		if passes:
-			out.append(set_node)
-			if config != null and config.trace_shots:
-				GSLog.debug(CHANNEL, "shot passes through a team-mate or a body at the muzzle", {  # perf-lint: allow alloc debug-only, behind config.trace_shots
-					"attacker": shot.attacker, "entity": entity_id,
-				})
 
 
 # --- Server settings -------------------------------------------------------
@@ -373,28 +319,7 @@ func _on_replicated_cvar(cvar_name: String, value: String) -> void:
 
 ## The limb threshold for [param limb]: its own entry, else `default`, else 0.
 func limb_threshold(limb: StringName) -> float:
-	return float(limb_min_damage.get(String(limb), limb_min_damage.get(limb, limb_min_damage.get("default", 0.0))))  # perf-lint: allow dynamic_call limb_min_damage is a Dictionary (declared in the base): a hash lookup
-
-
-func _emit_limb_hit(damage: GSDamage) -> void:
-	if damage.limb == &"" or damage.amount < limb_threshold(damage.limb):
-		return
-
-	var entity: Node = damage.context.get("entity", null)  # perf-lint: allow dynamic_call hash lookup on GSDamage.context (a Dictionary), not a method call
-
-	if entity == null or not is_instance_valid(entity):
-		return
-
-	var impulse := damage.direction * damage.amount
-	limb_hit.emit(entity, damage.limb, damage.point, damage.amount, impulse)
-
-	if limb_target_fn.is_valid():
-		var target: Object = limb_target_fn.call(entity)  # perf-lint: allow dynamic_call the game's injected limb lookup, once per qualifying limb hit
-		# Prefer the tagged limb: re-resolving it from geometry can name another where hitboxes overlap.
-		if target != null and target.has_method(&"hit_limb"):  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported), once per limb hit
-			target.call(&"hit_limb", damage.limb, damage.point, damage.amount, impulse)  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported)
-		elif target != null and target.has_method(&"hit"):  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported)
-			target.call(&"hit", damage.point, damage.amount, impulse)  # perf-lint: allow dynamic_call duck-typed limb target (gs-npc is never imported)
+	return float(_shots.call(&"limb_threshold", self, limb)) if _shots != null else 0.0  # perf-lint: allow dynamic_call a native class reached by name
 
 
 ## Applies a damage event that did not come from a weapon.
@@ -402,33 +327,8 @@ func _emit_limb_hit(damage: GSDamage) -> void:
 ## Fall damage, drowning, a kill command, a scripted trap. Goes through the resolver
 ## and the same signals, so a kill feed and a scoreboard do not need a second path.
 func apply_damage(damage: GSDamage) -> GSDamage:
-	if damage == null:
-		return null
-
-	if damage.type == null:
-		damage.type = damage_type(&"")
-
-	resolver.resolve(damage)
-
-	if not is_authority or damage.refused:
-		return damage
-
-	var health := health_of(damage.victim)
-
-	if health == null:
-		damage.refuse("no health registered for victim %d" % damage.victim)  # perf-lint: allow string_build refusal path only
-		return damage
-
-	health.apply(damage)
-
-	if damage.refused:
-		return damage
-
-	damage_applied.emit(damage)
-
-	if damage.lethal:
-		entity_killed.emit(damage.victim, damage)
-
+	if damage != null and _shots != null:
+		_shots.call(&"apply_damage", self, damage)  # perf-lint: allow dynamic_call a native class reached by name
 	return damage
 
 
@@ -442,33 +342,8 @@ func explode(
 	tick: int = 0
 ) -> Array[GSDamage]:
 	var out: Array[GSDamage] = []
-
-	if type == null:
-		type = damage_type(&"")
-
-	trace.exclude = []
-
-	for set_node in trace.sphere_overlap(centre, radius, _set_list, true):
-		var victim := _entity_id_of(set_node.entity_owner())
-
-		if victim == 0:
-			continue
-
-		var closest := set_node.closest_point(centre)
-		var distance := centre.distance_to(closest)
-		var amount := damage_amount * (1.0 - clampf(distance / maxf(0.001, radius), 0.0, 1.0))
-
-		if amount <= 0.0:
-			continue
-
-		var damage := GSDamage.make(attacker, victim, amount * config.damage_scale, type)
-		damage.point = closest
-		damage.direction = (closest - centre).normalized()
-		damage.hit_group = GSHitGroup.GENERIC
-		damage.tick = tick
-
-		out.append(apply_damage(damage))
-
+	if _shots != null:
+		_shots.call(&"explode", self, centre, radius, damage_amount, attacker, type, tick, out)  # perf-lint: allow dynamic_call a native class reached by name
 	return out
 
 

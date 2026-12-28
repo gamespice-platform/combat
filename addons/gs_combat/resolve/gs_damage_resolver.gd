@@ -37,6 +37,9 @@ var adjust: Callable = Callable()
 var immunity: GSDamageImmunity = null
 
 
+var _sim: Object = ClassDB.instantiate(&"GSSimCombatShots") if ClassDB.class_exists(&"GSSimCombatShots") else null
+
+
 static func with_rules(p_rules: GSDamageRules) -> GSDamageResolver:
 	var resolver := GSDamageResolver.new()
 	resolver.rules = p_rules
@@ -55,49 +58,8 @@ func resolve(damage: GSDamage) -> GSDamage:
 	if rules == null:
 		rules = GSDamageRules.new()
 
-	var type := damage.type
-
-	if type == null:
-		damage.refuse("no damage type")
-		return damage
-
-	if immunity != null and immunity.is_immune(damage.victim, type.id):
-		damage.refuse("immune to %s" % type.id)  # perf-lint: allow string_build refusal path only
-		return damage
-
-	if damage.is_self_damage():
-		if not rules.self_damage or type.self_scale <= 0.0:
-			damage.refuse("self damage is off")
-			return damage
-		damage.scale_by(type.self_scale, "self")
-	elif not damage.context.get(&"ignores_teams", false) and _same_team(damage.attacker, damage.victim):  # perf-lint: allow dynamic_call context is a Dictionary: a hash lookup
-		if not rules.friendly_fire:
-			damage.refuse("friendly fire is off")
-			return damage
-		damage.scale_by(rules.friendly_scale * type.friendly_scale, "friendly")
-
-	if rules.falloff and damage.distance > 0.0:
-		damage.scale_by(type.falloff_scale(damage.distance), "falloff")
-
-	if rules.hit_groups and type.uses_hit_groups and hit_groups != null:
-		damage.scale_by(hit_groups.multiplier(damage.hit_group if rules.hitzones else GSHitzone.coarse(damage.hit_group)), "group")
-
-	damage.critical = is_critical(damage)
-
-	if damage.critical and not is_equal_approx(rules.critical_scale, 1.0):
-		damage.scale_by(rules.critical_scale, "critical")
-
-	if adjust.is_valid():
-		adjust.call(damage)  # perf-lint: allow dynamic_call the game's injected adjust hook, once per damage
-
-		if damage.refused:
-			return damage
-
-	if rules.maximum > 0.0 and damage.amount > rules.maximum:
-		damage.scale_by(rules.maximum / damage.amount, "clamp")
-
-	if rules.minimum > 0.0 and damage.amount < rules.minimum:
-		damage.refuse("below the minimum of %.1f" % rules.minimum)  # perf-lint: allow string_build refusal path only
+	if _sim != null:
+		_sim.call(&"judge", self, damage)  # perf-lint: allow dynamic_call a native class reached by name
 
 	return damage
 
