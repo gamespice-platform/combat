@@ -46,27 +46,16 @@ func open(sim_world: Object) -> bool:
 	world = null
 	if _rows == null or sim_world == null or not sim_world.has_method(&"set_space") or not sim_world.has_method(&"shots"):  # perf-lint: allow dynamic_call once per world
 		return false
+	if _bodies == null or not _bodies.open(sim_world):
+		return false
 	world = sim_world
-	_takes_guests = sim_world.has_method(&"set_guest")  # perf-lint: allow dynamic_call once per world
-	_tells_stale = sim_world.has_method(&"stale_targets")  # perf-lint: allow dynamic_call once per world
 	return true
 
 
 ## Forgets what was sent: the world was bound to another table, or the manager is a new one.
 func reset() -> void:
-	if world != null:
-		for id in _guest_order:
-			world.remove_guest(id)
-	_guests.clear()
-	_guest_order.clear()
-	_sets_seen = -1
-	_seats.clear()
-	_order.clear()
-	_rigs_owed = true
-	_held = false
-	_ask_all = true
-	_types_sent = -1
-	_scales = PackedFloat64Array()
+	if _bodies != null:
+		_bodies.reset()
 	_rules_sent.clear()
 	if _rows != null:
 		_rows.reset()
@@ -82,10 +71,8 @@ func bind(to: GSCombatManager) -> void:
 
 ## The world put a fresh player in [param id]'s place: its target went with the old one.
 func owe(id: int) -> void:
-	var seat_of: Seat = _seats.get(id)
-	if seat_of != null:
-		seat_of.owed = true
-		_held = false
+	if _bodies != null:
+		_bodies.owe(id)
 
 
 ## Before the exporter's refresh: the plain type is numbered with the weapons' own.
