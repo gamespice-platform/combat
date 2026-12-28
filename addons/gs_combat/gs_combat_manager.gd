@@ -26,18 +26,15 @@ extends GSCombatBase
 
 const HealthBatch := preload("core/gs_health_batch.gd")
 
-# Loaded by path, not named: the tracer and the cvars name this class back, and a script loop
-# keeps every script in it in memory for good (Godot 4.7).
-const _TRACER_PATH := "res://addons/gs_combat/gs_pellet_tracer.gd"
+# Loaded by path, not named: the cvars name this class back, and a script loop keeps every script
+# in it in memory for good (Godot 4.7).
 const _CVARS_PATH := "res://addons/gs_combat/gs_combat_cvars.gd"
 
+# The game's own tracer, null while every pellet takes the native walk.
 var _tracer: RefCounted = null
-# The sets a tracer that posed the shot says can hold the muzzle, reused shot to shot.
-var _near_sets: Array[GSHitboxSet] = []
+# The native shot resolver; null without the library, and then no shot resolves.
+var _shots: Object = ClassDB.instantiate(&"GSSimCombatShots") if ClassDB.class_exists(&"GSSimCombatShots") else null
 var _cvars: RefCounted = null
-# The trace exclusion lists [method _trace_shot] and [method _apply_splash] refill per shot instead of building new ones.
-var _shot_exclude: Array = []  # perf-lint: allow untyped_array the pellet tracer extends its copy with panes as well as hitbox sets
-var _splash_exclude: Array = []  # perf-lint: allow untyped_array assigned to the untyped GSTrace.exclude
 
 ## Microseconds per part of [method resolve_shot], summed while [member phase_timers] is on (a profiler's switch;
 ## off, each part costs one branch). [member GSTrace.phase_us] splits [code]pellets[/code] further.
@@ -50,7 +47,6 @@ static var phase_timers := false
 
 
 func _init() -> void:
-	_tracer = load(_TRACER_PATH).new(self)
 	_cvars = load(_CVARS_PATH).new(self)
 
 
@@ -144,168 +140,31 @@ func setup() -> GSResult:
 ## [param view_tick] is the tick the shooter was looking at (their tick minus latency and
 ## interpolation delay). -1 resolves against the present: right for server-made shots, wrong
 ## for a client's. The rewind is restored on every path out, or the world stays in the past.
+#
+# native-twin: GSSimCombatShots.resolve
 func resolve_shot(shot: GSShot, view_tick: float = -1.0) -> GSShot:
-	if shot == null:
-		return shot
-
-	var lap := Time.get_ticks_usec() if phase_timers else 0
-	var refusal := _validate_shot(shot)
-	lap = _lap(0, lap)
-
-	if refusal != "":
-		_shots_refused += 1
-		shot_refused.emit(shot, refusal)
-		return shot
-
-	_correct_origin(shot)
-	lap = _lap(1, lap)
-
-	var rewound := _begin_rewind(shot, view_tick)
-	lap = _lap(2, lap)
-
-	# Nothing between here and _end_rewind may return early.
-	lap = _trace_shot(shot, lap)
-
-	if shot.splash_radius > 0.0:
-		_apply_splash(shot)
-	lap = _lap(5, lap)
-
-	_end_rewind(rewound)
-	lap = _lap(6, lap)
-
-	if is_authority:
-		_apply_damages(shot)
-	lap = _lap(7, lap)
-
-	_shots_resolved += 1
-
-	if config.trace_shots:
-		for damage in shot.damages:
-			GSLog.debug(CHANNEL, "damage", damage.describe())
-
-	shot_resolved.emit(shot)
-	_lap(8, lap)
+	if shot != null and _shots != null:
+		_shots.call(&"resolve", self, shot, view_tick)  # perf-lint: allow dynamic_call a native class reached by name
 	return shot
 
 
-## Adds the time since [param since] to [member phase_us][[param phase]] and returns now; 0 while [member phase_timers] is off.
-static func _lap(phase: int, since: int) -> int:
-	if not phase_timers:
-		return 0
-	var now := Time.get_ticks_usec()
-	phase_us[phase] += now - since
-	return now
+# Called by the native resolver on the first shot.
+func _make_limiter() -> void:
+	_shot_limiter = GSRateLimiter.new(config.shots_per_second, config.shots_per_second)
 
 
-func _validate_shot(shot: GSShot) -> String:
-	if config.reject_future_ticks and shot.tick < 0:
-		return "negative tick"
-
-	if _shot_limiter == null:
-		_shot_limiter = GSRateLimiter.new(
-			config.shots_per_second, config.shots_per_second
-		)
-
-	if not _shot_limiter.allow(shot.attacker):
-		return "shot rate exceeded"
-
-	var health := health_of(shot.attacker)
-
-	if health != null and not health.alive:
-		return "shooter is dead"
-
-	return ""
+# Called by the native resolver while [member GSCombatConfig.trace_shots] is on.
+func _log_damages(shot: GSShot) -> void:
+	for damage in shot.damages:
+		GSLog.debug(CHANNEL, "damage", damage.describe())
 
 
-## Relocates a shot whose muzzle is too far from the believed shooter position. Relocated,
-## not refused: a legitimate origin is a tick ahead by construction.
-func _correct_origin(shot: GSShot) -> void:
-	if not _origins.has(shot.attacker):
-		return
 
-	var believed: Vector3 = _origins[shot.attacker]
-	var error := believed.distance_to(shot.origin)
-
-	if error <= config.max_origin_error:
-		return
-
-	if GSLog.enabled(GSLog.Level.DEBUG, CHANNEL):
-		GSLog.debug(CHANNEL, "shot origin relocated", {"entity": shot.attacker, "error": error})  # perf-lint: allow alloc relocated shots only, behind GSLog.enabled
-	shot.origin = believed
-
-
-func _begin_rewind(shot: GSShot, view_tick: float) -> bool:
-	if not config.lag_compensation or view_tick < 0.0:
-		return false
-
-	if not rewind_fn.is_valid() or not restore_fn.is_valid():
-		return false
-
-	var oldest := float(shot.tick) - config.max_rewind_sec() * float(config.tick_rate)
-	var clamped := maxf(view_tick, oldest)
-
-	rewind_fn.call(clamped)  # perf-lint: allow dynamic_call the game's injected rewind, once per shot
-	_rewinds += 1
-	return true
-
-
-func _end_rewind(rewound: bool) -> void:
-	if rewound and restore_fn.is_valid():
-		restore_fn.call()  # perf-lint: allow dynamic_call the game's injected restore, once per shot
-
-
-## Returns the phase clock after the pellets (see [method _lap]).
-func _trace_shot(shot: GSShot, lap: int = 0) -> int:
-	var type := shot.damage_type if shot.damage_type != null else damage_type(&"")
-
-	var shooter := hitboxes_of(shot.attacker)
-	var excluded := _shot_exclude
-	excluded.clear()
-	if shooter != null:
-		excluded.append(shooter)
-	# Inside the rewind, so "holds the muzzle" uses the positions the rays test against.
-	var posed: bool = not shot.deferred and _tracer.begin_shot(shot)
-	if posed and not (rules != null and rules.pass_through_team_mates):
-		_near_sets.clear()
-		_tracer.sets_near(shot.origin, _near_sets)
-		_append_pass_through(shot, excluded, _near_sets)
-	else:
-		_append_pass_through(shot, excluded, _set_list)
-	trace.exclude = excluded
-	lap = _lap(3, lap)
-
-	shot.impacts.clear()
-	shot.penetrations.clear()
-	shot.ricochets.clear()
-
-	if shot.deferred:
-		# Deferred: an entity with a lifetime, not resolved here; only the endpoint is recorded.
-		for direction in shot.pellets:
-			shot.impacts.append(shot.origin + direction * shot.max_range)
-		return _lap(4, lap)
-
-	var pen: GSPenetration = null
-	if penetration_enabled and shot.penetration != null and shot.penetration.enabled():
-		pen = shot.penetration.duplicate_scaled(penetration_scale)
-		if not pen.enabled():
-			pen = null
-
-	# Nothing moves a set between here and the restore: every ray of every pellet can share one read of the bounds.
-	if bounds_cache and not posed:
-		trace.hold_bounds(_set_list)
-	for pellet in range(shot.pellets.size()):
-		_trace_pellet(shot, pellet, type, pen, excluded)
-	trace.release_bounds()
-
-	trace.exclude = excluded
-	return _lap(4, lap)
-
-
-## Trace pellets with [param tracer], a [GSPelletTracer] made for this manager, from the next shot; null goes back to the script
-## tracer. False when it is made for another manager, and nothing changes. Typed loosely for the script loop [constant _TRACER_PATH] avoids.
+## Trace pellets with [param tracer], a [GSPelletTracer] made for this manager, from the next shot; null goes back to the native
+## walk. False when it is made for another manager, and nothing changes. Typed loosely: naming the class would form a script loop.
 func set_tracer(tracer: RefCounted) -> bool:
 	if tracer == null:
-		_tracer = load(_TRACER_PATH).new(self)
+		_tracer = null
 		return true
 	if tracer.get(&"m") != self or not tracer.has_method(&"begin_shot"):  # perf-lint: allow dynamic_call once per swap, never per shot
 		return false
@@ -313,24 +172,7 @@ func set_tracer(tracer: RefCounted) -> bool:
 	return true
 
 
-## One pellet: walls and (under [member penetration_players]) bodies it passes spend [param pen]'s power, damage falls with what is left.
-func _trace_pellet(shot: GSShot, pellet: int, type: GSDamageType, pen: GSPenetration, excluded: Array) -> void:  # perf-lint: allow untyped_array passes the untyped exclusion list (sets and panes) to the tracer
-	_tracer.trace_pellet(shot, pellet, type, pen, excluded)
 
-
-## True when [param hit] is a wall this round bounces off: [member ricochet_enabled], a listed material, a shallow enough angle.
-func _ricochets_off(hit: GSHitbox.Hit, direction: Vector3, pen: GSPenetration, bounces: int) -> bool:
-	if not ricochet_enabled or pen == null or bounces >= pen.max_ricochets or hit.normal.length_squared() < 0.25:
-		return false
-	var grazing := rad_to_deg(asin(clampf(absf(direction.dot(hit.normal)), 0.0, 1.0)))
-	return pen.ricochets(hit.material, grazing)
-
-
-func _set_of(entity: Node) -> GSHitboxSet:
-	for set_node in _set_list:
-		if set_node != null and is_instance_valid(set_node) and set_node.entity_owner() == entity:
-			return set_node
-	return null
 
 
 ## The hitbox sets [param shot] passes through: a team-mate's that already holds its muzzle
@@ -527,87 +369,6 @@ func _on_replicated_cvar(cvar_name: String, value: String) -> void:
 			return
 
 
-func _apply_splash(shot: GSShot) -> void:
-	var type := shot.splash_type
-
-	if type == null:
-		type = shot.damage_type if shot.damage_type != null else damage_type(&"")
-
-	# Splash originates where the shot actually landed, not at the muzzle. With no
-	# impacts — a projectile, which has not landed yet — there is nothing to splash.
-	if shot.impacts.is_empty():
-		return
-
-	var centre: Vector3 = shot.impacts[0]
-	var shooter := hitboxes_of(shot.attacker)
-
-	_splash_exclude.clear()
-	if shooter != null and not shot.splash_hurts_owner:
-		_splash_exclude.append(shooter)
-	trace.exclude = _splash_exclude
-
-	var caught := trace.sphere_overlap(centre, shot.splash_radius, _set_list, true)
-
-	for set_node in caught:
-		var victim := _entity_id_of(set_node.entity_owner())
-
-		if victim == 0:
-			continue
-
-		var closest := set_node.closest_point(centre)
-		var distance := centre.distance_to(closest)
-		var amount := shot.splash_at(distance) * config.damage_scale
-
-		if amount <= 0.0:
-			continue
-
-		var damage := GSDamage.make(shot.attacker, victim, amount, type)
-		damage.point = closest
-		damage.direction = (closest - centre).normalized()
-		# Distance is already spent on the splash falloff; feeding it to the damage
-		# type's falloff as well would apply two curves to one number.
-		damage.distance = 0.0
-		damage.hit_group = GSHitGroup.GENERIC
-		damage.weapon_id = shot.weapon_id
-		damage.tick = shot.tick
-
-		shot.damages.append(resolver.resolve(damage))
-
-	_splash_exclude.clear()
-
-
-func _apply_damages(shot: GSShot) -> void:
-	# Iterated by index and appended to inside the loop: a reflection is a new damage
-	# event that must itself be applied, and it belongs to the same shot.
-	var index := 0
-
-	while index < shot.damages.size():
-		var damage: GSDamage = shot.damages[index]
-		index += 1
-
-		if damage.refused:
-			continue
-
-		var health := health_of(damage.victim)
-
-		if health == null:
-			continue
-
-		health.apply(damage)
-
-		if damage.refused:
-			continue
-
-		damage_applied.emit(damage)  # perf-lint: allow emit_in_loop one signal per applied damage is the public contract (kill feed, scoreboard order)
-		_emit_limb_hit(damage)
-
-		if damage.lethal:
-			entity_killed.emit(damage.victim, damage)  # perf-lint: allow emit_in_loop one signal per kill is the public contract
-
-		var back := resolver.reflection(damage)
-
-		if back != null:
-			shot.damages.append(back)
 
 
 ## The limb threshold for [param limb]: its own entry, else `default`, else 0.

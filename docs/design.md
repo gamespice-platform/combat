@@ -16,7 +16,7 @@ Collapsing the two is the obvious simplification and it is wrong in a specific w
 
 It used to hold a `GSWeapon`, and the manager read `weapon.damage`, `weapon.max_range` and `weapon.delivery` off it. That quietly made "what can be resolved" the same question as "what that one resource can describe": a bow, a thrown charge and a game's own weapon had no way to produce one without pretending to be a gun. A few numbers on the shot (damage, type, range, pellets, splash) cost a few bytes and buy a combat layer that resolves anything, including a trap, a turret or a falling rock. Damage that comes from no shot at all goes through `apply_damage`.
 
-A shot with `deferred = true` is an entity with a lifetime and is not resolved here: `_trace_shot` records each pellet's endpoint so a caller can launch along the right vector, and the shot does no damage of its own. GameSpice Weapon's projectile behaviours produce a `GSWeaponSpawn` instead of a shot; compensating a thing that arrives 400 ms later is a different problem from compensating hitscan, and by the time it lands everybody already agrees where everybody is.
+A shot with `deferred = true` is an entity with a lifetime and is not resolved here: the resolver records each pellet's endpoint so a caller can launch along the right vector, and the shot does no damage of its own. GameSpice Weapon's projectile behaviours produce a `GSWeaponSpawn` instead of a shot; compensating a thing that arrives 400 ms later is a different problem from compensating hitscan, and by the time it lands everybody already agrees where everybody is.
 
 ## Spread cannot come from a random number generator
 
@@ -46,11 +46,11 @@ A ray that starts inside a hitbox reports a hit at distance zero, not a miss.
 
 ## Every rewind is restored
 
-`resolve_shot()` refuses shots (rate limits, dead shooters, negative ticks) **before** `_begin_rewind`, and nothing between `_begin_rewind` and `_end_rewind` returns early. A leaked rewind leaves every hitbox in the past permanently, and the symptom is not an error: shots quietly start missing for everyone. `_test_lag_compensation` asserts `rewinds.size() == restores.size()` across a run that is mostly refusals.
+`resolve_shot()` refuses shots (rate limits, dead shooters, negative ticks) **before** `rewind_fn`, and nothing between it and `restore_fn` returns early. A leaked rewind leaves every hitbox in the past permanently, and the symptom is not an error: shots quietly start missing for everyone. `_test_lag_compensation` asserts `rewinds.size() == restores.size()` across a run that is mostly refusals.
 
 ## Never trust the client's muzzle
 
-`_correct_origin` relocates a shot whose reported origin is more than `config.max_origin_error` from where the server believes the shooter is. **Relocating, not refusing**: a legitimate client's origin is always slightly wrong (it is a tick ahead by construction), and refusing those shots makes the game unplayable for everyone to stop a cheat that clamping already stops. Without `set_authoritative_origin()` per entity it does nothing, and the client's claim is taken as given.
+The resolver relocates a shot whose reported origin is more than `config.max_origin_error` from where the server believes the shooter is. **Relocating, not refusing**: a legitimate client's origin is always slightly wrong (it is a tick ahead by construction), and refusing those shots makes the game unplayable for everyone to stop a cheat that clamping already stops. Without `set_authoritative_origin()` per entity it does nothing, and the client's claim is taken as given.
 
 ## A team-mate holding the muzzle is not a target
 

@@ -3,18 +3,9 @@ extends RefCounted
 
 ## An automatic gun on a stand: picks a target, turns to it, fires when it is lined up.
 ##
-## [b]Pure decision, no scene.[/b] A sentry knows where it is, how far it sees, how fast it turns,
-## how often it fires and how long it lasts. The game gives it the candidates (any list of
-## dictionaries with `id` and `at`) and a line-of-sight [Callable]; it answers "fire at this one"
-## and the game turns that into a [GSShot] or a damage event. It is no [Node] because a server
-## runs many of them with no tree to hang them on, and because a client draws its own model from
-## the same numbers without needing the decision.
-##
-## [b]Server authority is the caller's.[/b] Only the authority calls [method step]; a client is
-## told where the sentry is and when it fired and plays that back.
-##
-## Targets are kept until they die or leave sight rather than re-picked each tick: re-picking the
-## nearest every tick makes a gun flick between two zombies at equal range and never settle.
+## [b]Data, no scene.[/b] A sentry knows where it is, how far it sees, how fast it turns, how often it fires and how
+## long it lasts. The game's native turret step picks the target, turns the barrel, spends the rounds and writes the
+## result back here; a client draws its own model from the same numbers.
 
 ## Seconds since [member born] after which [method expired] is true; 0 or less is forever.
 var lifetime: float = 45.0
@@ -42,11 +33,8 @@ var shots: int = 0
 ## The id of the target held now, or -1.
 var target_id: int = -1
 
+# When it may fire next; the native turret step reads and writes it.
 var _ready_at: float = 0.0
-## The "no decision" / "no candidate" result: shared and read-only (callers only test is_empty()).
-const _NONE := {}
-## The fire decision [method step] returns, refilled each time it fires (no dictionary per shot).
-var _fire: Dictionary[String, Variant] = {}
 
 
 func _init(p_position: Vector3 = Vector3.ZERO, p_now: float = 0.0, p_yaw: float = 0.0) -> void:
@@ -69,79 +57,13 @@ func seconds_left(now: float) -> float:
 	return maxf(born + lifetime - now, 0.0) if lifetime > 0.0 else -1.0
 
 
-## One decision. [param candidates] are dictionaries `{id: int, at: Vector3}` (the point to hit);
-## [param can_see] is `func(from: Vector3, to: Vector3) -> bool`. Returns an empty (read-only) dictionary or
-## `{"fire": candidate, "from": muzzle, "to": point}`: the round is spent, and the next firing [method step] refills it.
-func step(delta: float, now: float, candidates: Array, can_see: Callable) -> Dictionary:
-	if expired(now):
-		return _NONE
-
-	var held := _find(candidates, target_id)
-
-	if held.is_empty() or not _usable(held, can_see):
-		held = _pick(candidates, can_see)
-
-	if held.is_empty():
-		target_id = -1
-		return _NONE
-
-	target_id = int(held["id"])
-	var to := (held["at"] as Vector3) - muzzle()
-	var want_yaw := atan2(-to.x, -to.z)
-	var want_pitch := atan2(to.y, Vector2(to.x, to.z).length())
-	var step_angle := deg_to_rad(turn_rate) * delta
-	yaw += clampf(angle_difference(yaw, want_yaw), -step_angle, step_angle)
-	pitch += clampf(want_pitch - pitch, -step_angle, step_angle)
-	var off := rad_to_deg(maxf(absf(angle_difference(yaw, want_yaw)), absf(want_pitch - pitch)))
-
-	if off > tolerance or now < _ready_at:
-		return _NONE
-
-	_ready_at = now + interval
-	shots += 1
-
-	if ammo > 0:
-		ammo -= 1
-
-	_fire["fire"] = held
-	_fire["from"] = muzzle()
-	_fire["to"] = held["at"]
-	return _fire
-
 
 func describe() -> Dictionary:
 	return {"position": position, "yaw": snappedf(rad_to_deg(yaw), 0.1), "ammo": ammo, "shots": shots,
 		"target": target_id, "lifetime": lifetime}
 
 
-func _usable(c: Dictionary, can_see: Callable) -> bool:
-	var d := (c["at"] as Vector3).distance_to(muzzle())
-	return d <= reach and d >= min_range and bool(can_see.call(muzzle(), c["at"]))  # perf-lint: allow dynamic_call the game's injected line-of-sight test
 
-
-func _pick(candidates: Array, can_see: Callable) -> Dictionary:
-	var best: Dictionary = _NONE
-	var best_d := INF
-
-	for c: Dictionary in candidates:
-		var d := (c["at"] as Vector3).distance_squared_to(muzzle())
-
-		if d < best_d and _usable(c, can_see):
-			best = c
-			best_d = d
-
-	return best
-
-
-func _find(candidates: Array, id: int) -> Dictionary:
-	if id < 0:
-		return _NONE
-
-	for c: Dictionary in candidates:
-		if int(c["id"]) == id:
-			return c
-
-	return _NONE
 
 
 ## Whether a sentry may stand where [param from] looks along [param dir] up to [param reach]: the

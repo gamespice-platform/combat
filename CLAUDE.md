@@ -18,7 +18,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | Path | What |
 | --- | --- |
 | `core/gs_shot.gd` | `GSShot`: a shot that describes itself (damage, type, range, pellets, splash, `deferred`) |
-| `core/gs_sentry.gd` | `GSSentry`: a deployed turret as data; `step(delta, now, candidates, can_see)` says when and where it fires, `find_spot` is the placement check (floor, slope, headroom, room); the game applies damage and draws it |
+| `core/gs_sentry.gd` | `GSSentry`: a deployed turret as data; the native turret step reads and writes it, `find_spot` is the placement check (floor, slope, headroom, room); the game applies damage and draws it |
 | `core/gs_fall_damage.gd`, `gs_fall_damage_rules.gd` | `GSFallDamage` (per player: a controller's `landed(impact)` becomes `apply_damage`, authority only) and `GSFallDamageRules` (`sv_falldamage`, `_threshold`, `_scale`; off by default; water and soft surfaces ignored) |
 | `core/gs_defib.gd` | `GSDefib`: a defibrillator as data (charges, cooldown, reach, charge time, revive share, body-age limit); `check(now, body_age, distance)` says why a try refuses, the game owns the hold, the body and the revive |
 | `core/gs_spread.gd` | `GSSpread`: deterministic scatter over GameSpice Core's `GSRandomStream` |
@@ -30,7 +30,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | `trace/` | `GSTrace` (world ray plus hitboxes; `material_fn(collider)` names a body's material, `material_shape_fn(collider, shape)` a box of a many-box body, asked first), `GSTracePhysics` (world via the physics server), `GSTraceFlat` (analytic boxes and a ground plane; with the gs-sim library the world ray runs native through a BVH, `prepare()` builds it, `world_rays(froms, directions, max_distances)` casts many rays in one call; `native = false` or no library is the script walk, same hits to the bit). `hold_bounds(sets)`/`release_bounds()` read every set's bounds centre once a shot instead of once a ray (the manager does it around the pellets under `sv_combat_bounds_cache`, default 1; same hits, checked in the prefilter section). `phase_timers` turns on `phase_us` per `PHASES` here and in the manager, for a profiler |
 | `resolve/` | `GSDamageResolver`, `GSDamageRules`: teams, friendly fire, falloff, criticals; `GSDamageImmunity` (per-entity damage kinds ignored, set from a class profile, none by default) |
 | `net/gs_combat_net_sync.gd` | `GSCombatNetSync`: health, armour and alive as data specs |
-| `gs_combat_base.gd`, `gs_combat_manager.gd`, `gs_pellet_tracer.gd`, `gs_combat_cvars.gd` | `GSCombatManager` (extends `GSCombatBase`: exports, signals, registration, damage types): trace, rewind, resolve, apply; `GSPelletTracer` (pellet walk through walls, panes, ricochets, bodies) and `GSCombatCvars` (cvar table and writes) are its helpers, held by composition |
+| `gs_combat_base.gd`, `gs_combat_manager.gd`, `gs_pellet_tracer.gd`, `gs_combat_cvars.gd` | `GSCombatManager` (extends `GSCombatBase`: exports, signals, registration, damage types): trace, rewind, resolve, apply; `resolve_shot` runs whole in gs-sim (`GSSimCombatShots`); `GSPelletTracer` (the hook for a game's own tracer) and `GSCombatCvars` (cvar table and writes) are its helpers, held by composition |
 | `gs_combat_config.gd` | `GSCombatConfig`: rate limits, `max_origin_error`, lag compensation |
 | `examples/combat_selftest.tscn` | the suite, all offline |
 
@@ -48,8 +48,8 @@ The family's two steps ([family CLAUDE.md](../../CLAUDE.md#validating-anything))
 - Keep the quadrant check in `_test_spread_determinism`; a max-angle check passes for a half-moon pattern. [history](docs/history.md#the-half-moon-spread)
 - Hitboxes are arithmetic, not `Area3D`; world geometry goes through the physics server once. [design](docs/design.md#hitboxes-are-not-area3ds)
 - Ties go to the wall (a hitbox must be strictly nearer); within a set, ties go to `precedence`, then `damage_scale`. [design](docs/design.md#ties)
-- Refuse a shot before `_begin_rewind`; nothing between it and `_end_rewind` may return early. [design](docs/design.md#every-rewind-is-restored)
-- `_correct_origin` relocates, never refuses, and does nothing without `set_authoritative_origin()` per entity. [design](docs/design.md#never-trust-the-clients-muzzle)
+- The native resolver refuses a shot before the rewind; nothing between `rewind_fn` and `restore_fn` may return early. [design](docs/design.md#every-rewind-is-restored)
+- The origin check relocates, never refuses, and does nothing without `set_authoritative_origin()` per entity. [design](docs/design.md#never-trust-the-clients-muzzle)
 - A shot passes through a team-mate whose hitboxes hold the muzzle (`pass_through_sets`), never an enemy: point-blank on an enemy stays a 0 m hit. [design](docs/design.md#a-team-mate-holding-the-muzzle-is-not-a-target)
 - `mp_friendlyfire` (0/1) rides the same `bind_cvars`; its default is the game's own `rules.friendly_fire`, so binding changes nothing until an operator sets it. A game builds its `GSDamageRules` as before and binds; it hard-codes nothing the operator should choose.
 - `mp_teammate_passthrough` (0 never, 1 at the muzzle, 2 every team-mate in the line) is the manager's cvar; a game binds it with `combat.bind_cvars(add_cvar, FLAG_NOTIFY | FLAG_REPLICATED)` on its authoritative manager, never with its own copy, and each client's manager calls `follow_cvars(link)`. [design](docs/design.md#the-operator-decides-mp_teammate_passthrough)

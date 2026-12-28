@@ -265,7 +265,7 @@ class PosedTracer extends GSPelletTracer:
 		super(shot, pellet, type, pen, excluded)
 
 
-## Levels 0, 1 and 2 through [method GSCombatManager._trace_shot]: the same bodies left out and the same impacts either way.
+## Levels 0, 1 and 2 through [method GSCombatManager.resolve_shot]: the same bodies left out and the same impacts either way.
 func _prefilter_posed_tracer(manager: GSCombatManager, rules: GSDamageRules, rng: RandomNumberGenerator, trials: int) -> void:
 	var tracer := PosedTracer.new(manager)
 	var differ := 0
@@ -282,10 +282,10 @@ func _prefilter_posed_tracer(manager: GSCombatManager, rules: GSDamageRules, rng
 			if shooter != null:
 				expected.push_front(shooter)
 			manager.set_tracer(null)
-			manager._trace_shot(shot)
+			manager.resolve_shot(shot)
 			var want := shot.impacts.duplicate()
 			manager.set_tracer(tracer)
-			manager._trace_shot(shot)
+			manager.resolve_shot(shot)
 			if tracer.excluded_seen != expected or shot.impacts != want:
 				differ += 1
 			if expected.size() > 1:

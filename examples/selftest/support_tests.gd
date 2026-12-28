@@ -25,48 +25,7 @@ func _test_defib() -> void:
 	_done()
 
 
-func _sentry_step_checks() -> void:
-	var sentry := GSSentry.new(Vector3.ZERO, 0.0)
-	sentry.interval = 0.5
-	sentry.lifetime = 10.0
-	sentry.ammo = 3
-	var see_all := func(_a: Vector3, _b: Vector3) -> bool: return true
-	var near := {"id": 7, "at": Vector3(0.0, 1.0, -6.0)}
-	var far := {"id": 8, "at": Vector3(0.0, 1.0, -40.0)}
-
-	_check(sentry.step(0.1, 0.1, [far], see_all).is_empty(), "a target beyond reach is not fired at")
-	_check(sentry.target_id == -1, "and is not held")
-
-	# Facing -Z already, so the first lined-up step fires.
-	var shot := sentry.step(0.1, 0.2, [far, near], see_all)
-	_check(not shot.is_empty() and int(shot["fire"]["id"]) == 7, "it fires at the one in reach")
-	_check(sentry.ammo == 2 and sentry.shots == 1, "a shot costs a round", str(sentry.ammo))
-	_check(sentry.step(0.1, 0.3, [near], see_all).is_empty(), "it waits out the interval")
-	_check(not sentry.step(0.1, 0.8, [near], see_all).is_empty(), "and fires again after it")
-
-	# A target behind it needs turning to: no shot until the barrel is on it.
-	var behind := {"id": 9, "at": Vector3(0.0, 1.0, 6.0)}
-	var turned := GSSentry.new(Vector3.ZERO, 0.0)
-	turned.turn_rate = 90.0
-	var first := turned.step(0.5, 1.0, [behind], see_all)
-	_check(first.is_empty() and absf(turned.yaw) > 0.5, "it turns before it fires", str(turned.yaw))
-	var fired_at := -1.0
-	for i in 40:
-		var t := 1.5 + 0.1 * i
-		if not turned.step(0.1, t, [behind], see_all).is_empty():
-			fired_at = t
-			break
-	_check(fired_at > 1.5, "and fires once it is round", str(fired_at))
-
-	# Held target: stays on the first while a nearer one appears.
-	var holder := GSSentry.new(Vector3.ZERO, 0.0)
-	var _a := holder.step(0.1, 0.1, [near], see_all)
-	var nearer := {"id": 10, "at": Vector3(0.0, 1.0, -2.0)}
-	var _b := holder.step(0.1, 0.2, [near, nearer], see_all)
-	_check(holder.target_id == 7, "it keeps its target while it is usable")
-	_check(holder.step(0.1, 9.0, [near], func(_x, _y) -> bool: return false).is_empty() and holder.target_id == -1,
-		"a target behind cover is dropped")
-
+func _sentry_life_checks() -> void:
 	var empty := GSSentry.new(Vector3.ZERO, 0.0)
 	empty.ammo = 0
 	_check(empty.expired(0.0), "no ammunition is expired")
@@ -79,7 +38,7 @@ func _sentry_step_checks() -> void:
 func _test_sentry() -> void:
 	_section("sentry")
 
-	_sentry_step_checks()
+	_sentry_life_checks()
 
 	# Placement against a real floor, a wall and a low ceiling.
 	var floor_body := StaticBody3D.new()

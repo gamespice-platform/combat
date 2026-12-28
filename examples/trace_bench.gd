@@ -40,8 +40,8 @@ func _run() -> void:
 		var pass_us := float(Time.get_ticks_usec() - t0) / rounds
 		t0 = Time.get_ticks_usec()
 		for i in range(rounds):
-			manager._trace_shot(shot)
+			manager.resolve_shot(shot)
 		var trace_us := float(Time.get_ticks_usec() - t0) / rounds
-		print("BENCH n=%d level=%d pass_through_sets %.1f us   _trace_shot %.1f us" % [n, level, pass_us, trace_us])
+		print("BENCH n=%d level=%d pass_through_sets %.1f us   resolve_shot %.1f us" % [n, level, pass_us, trace_us])
 
 	get_tree().quit(0)
