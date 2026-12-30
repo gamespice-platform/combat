@@ -18,11 +18,7 @@ addons/gs_combat/core/gs_hit_group.gd::bind_cvars::untyped_array	2
 addons/gs_combat/core/gs_hitbox.gd::describe::untyped_array	1
 addons/gs_combat/core/gs_hitbox_set.gd::describe::untyped_array	1
 addons/gs_combat/core/gs_penetration.gd::<members>::untyped_array	2
-addons/gs_combat/core/gs_sentry.gd::_find::untyped_array	1
-addons/gs_combat/core/gs_sentry.gd::_pick::untyped_array	2
-addons/gs_combat/core/gs_sentry.gd::_usable::untyped_array	1
 addons/gs_combat/core/gs_sentry.gd::describe::untyped_array	1
-addons/gs_combat/core/gs_sentry.gd::step::untyped_array	1
 addons/gs_combat/core/gs_shot.gd::describe::untyped_array	1
 addons/gs_combat/core/gs_shot.gd::killed::alloc	1
 addons/gs_combat/core/gs_stomp.gd::find::untyped_array	1

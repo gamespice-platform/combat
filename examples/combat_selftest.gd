@@ -545,11 +545,14 @@ func _test_flat_trace() -> void:
 	_done()
 
 
-## Random boxes and rays through the native box walk (GameSpice Sim's GSSimFlatTrace) and the
-## script loop: every hit equal to the bit. Without the library both sides are the script.
+## Random boxes and rays through the native box walk (GameSpice Sim's GSSimFlatBvh) and every box in turn:
+## every hit equal to the bit. Skipped, and said so, without the library.
 func _test_flat_trace_native() -> void:
-	_section("flat trace: native walk against script")
-	var loaded := ClassDB.class_exists(&"GSSimFlatTrace")
+	_section("flat trace: native walk against every box")
+	if not ClassDB.class_exists(&"GSSimFlatBvh"):
+		print("  skipped: gs-sim is not loaded")
+		_done()
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261121
 	var same := 0
@@ -562,8 +565,9 @@ func _test_flat_trace_native() -> void:
 	var batched_same := 0
 	var batch_miss := ""
 	for world in 40:
-		var gd := GSTraceFlat.with_floor(rng.randf_range(-2.0, 1.0)) if rng.randf() < 0.5 else GSTraceFlat.new()
-		gd.native = false
+		var gd: GSTraceFlat = preload("res://examples/selftest/every_box.gd").new()
+		if rng.randf() < 0.5:
+			gd.floor_y = rng.randf_range(-2.0, 1.0)
 		var nat := GSTraceFlat.new()
 		nat.floor_y = gd.floor_y
 		for b in [0, 3, 12, rng.randi_range(0, 80), 400][world % 5]:
@@ -612,15 +616,13 @@ func _test_flat_trace_native() -> void:
 				batched_same += 1
 			elif batch_miss == "":
 				batch_miss = "world %d ray %d: script %s %s, batch %s %s" % [world, r, singles[r].point, singles[r].distance, many[r].point, many[r].distance]
-	_check(same == cases and hits > cases / 5, "%d random rays (%d hits): the %s walk matches the script to the bit" % [cases, hits, "native" if loaded else "script (no library)"], first_miss)
+	_check(same == cases and hits > cases / 5, "%d random rays (%d hits): the native walk matches every box to the bit" % [cases, hits], first_miss)
 	_check(batched == cases and batched_same == batched, "%d rays in one world_rays call per world match the script's one-at-a-time hits to the bit" % batched, batch_miss)
 	_check(los_cases > 0 and los_same == los_cases, "%d line_of_sight queries: the native answer matches the script and the ray's miss" % los_cases)
 	var t := GSTraceFlat.new().add_box(AABB(Vector3.ZERO, Vector3.ONE))
-	_check(t.is_native() == loaded, "the native walk is on exactly when the library is loaded")
+	_check(t.is_native(), "the native walk is on when the library is loaded")
 	t.boxes.append(AABB(Vector3(4.0, 0.0, 0.0), Vector3.ONE))
-	var stale := t.is_native()
-	t.repack()
-	_check(not stale and t.is_native() == loaded, "a direct edit of boxes falls back to script until repack")
+	_check(not t.line_of_sight(Vector3(4.5, 0.5, -5.0), Vector3(4.5, 0.5, 5.0)), "a box appended to boxes directly stops the next ray")
 	_done()
 
 

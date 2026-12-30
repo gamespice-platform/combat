@@ -32,5 +32,7 @@ extends RefCounted
 # 16: a pane with shot(damage, point, direction, attacker) is given that by GSPelletTracer instead of hurt(damage, point,
 #     &"bullet"): a loose prop needs the direction and the shooter. The native world's targets are gs-sim's GSSimBodySeats
 #     (level 235).
-const LEVEL := 16
+# 17: GSTraceFlat.native is gone: its boxes are walked by gs-sim's GSSimFlatBvh only, and a direct edit of `boxes` that
+#     changes their count is noticed by itself.
+const LEVEL := 17
 const OLDEST := 1

@@ -17,31 +17,22 @@ extends GSTrace
 var floor_y: float = -INF
 
 ## Axis-aligned solid boxes, in world space. Edit through [method add_box] and [method clear];
-## after changing it directly, call [method repack] (a different count alone falls back to script).
+## after changing one directly, call [method repack] (a different count is noticed by [method prepare]).
 var boxes: Array[AABB] = []
 
 ## Material id per box, parallel to [member boxes] (missing = none).
 var box_materials: Array[StringName] = []
 
-## Walk the boxes natively when GameSpice Sim's [code]GSSimFlatTrace[/code] is loaded (same hits to
-## the bit; the script loop is the web build's path and the fallback). Off forces the script.
-var native := true
-
 ## [member boxes] as low then high corner each, what the native walk reads.
 var _corners := PackedVector3Array()
 
-## The stateless native walker, shared by every trace and thread; null without the library.
-static var _walker: Object = ClassDB.instantiate(&"GSSimFlatTrace") if ClassDB.class_exists(&"GSSimFlatTrace") else null
-
-## This world's native bounding-volume hierarchy (GameSpice Sim's [code]GSSimFlatBvh[/code]), built
-## on the first ray after the boxes change, so a ray visits the boxes near its line, not all of them.
-## Read-only once built; build it ([method prepare]) before worker threads share the trace.
-var _bvh: Object = null
+## This world's bounding-volume hierarchy (GameSpice Sim), built on the first ray after the boxes change and read-only
+## then; build it ([method prepare]) before worker threads share the trace. Null without the library: no box stops a ray.
+var _bvh: Object = GSNativeHooks.make(&"GSSimFlatBvh", "a flat world's boxes stop no ray")
 var _bvh_stale := true
 
 ## Held while the hierarchy is built, so worker threads that meet a stale one at the same moment
-## build it once, one at a time (two builds racing on one native object, or a second instance
-## replacing the first mid-build and freeing it, crashes the process).
+## build it once (two builds racing on one native object crash the process).
 var _bvh_lock := Mutex.new()
 
 
@@ -106,21 +97,20 @@ func repack() -> void:
 ## Builds the native hierarchy now if the boxes changed since it was built. Called by the first ray
 ## anyway; call it once after loading a level so worker threads never race to build it.
 func prepare() -> void:
-	if not is_native() or not _bvh_stale:
+	if _bvh == null or not (_bvh_stale or _corners.size() != boxes.size() * 2):
 		return
 	_bvh_lock.lock()
+	if _corners.size() != boxes.size() * 2:
+		repack()
 	if _bvh_stale:
-		if _bvh == null and ClassDB.class_exists(&"GSSimFlatBvh"):
-			_bvh = ClassDB.instantiate(&"GSSimFlatBvh")
-		if _bvh != null:
-			_bvh.build(_corners)
+		_bvh.build(_corners)
 		_bvh_stale = false
 	_bvh_lock.unlock()
 
 
-## Whether rays walk the boxes natively now.
+## Whether the library that walks the boxes is loaded.
 func is_native() -> bool:
-	return native and _walker != null and _corners.size() == boxes.size() * 2
+	return _bvh != null
 
 
 func _world_ray(
@@ -137,38 +127,24 @@ func _world_ray(
 			nearest = t
 			best = _make_hit(from + direction * t, Vector3.UP, t)
 
-	if native and _walker != null and _corners.size() == boxes.size() * 2:
-		if _bvh_stale:
-			prepare()
-		var i: int = _bvh.nearest(from, direction, nearest) if _bvh != null else _walker.nearest(_corners, from, direction, nearest)
-		if i < 0:
-			return best
-		var box := boxes[i]
-		var t := _ray_aabb(from, direction, box, nearest)
-		best = _make_hit(from + direction * t, _box_normal(box, from + direction * t), t)
-		if i < box_materials.size():
-			best.material = box_materials[i]
+	if _bvh == null:
 		return best
-
-	for i in boxes.size():
-		var box := boxes[i]
-		var t := _ray_aabb(from, direction, box, nearest)
-		if t < 0.0:
-			continue
-		nearest = t
-		best = _make_hit(from + direction * t, _box_normal(box, from + direction * t), t)
-		if i < box_materials.size():
-			best.material = box_materials[i]
-
+	prepare()
+	var i: int = _bvh.nearest(from, direction, nearest)
+	if i < 0:
+		return best
+	var box := boxes[i]
+	var t := _ray_aabb(from, direction, box, nearest)
+	best = _make_hit(from + direction * t, _box_normal(box, from + direction * t), t)
+	if i < box_materials.size():
+		best.material = box_materials[i]
 	return best
 
 
 ## [method GSTrace.line_of_sight] without building a hit: the native walk only says whether a box or
 ## the floor stands in the way, which is all sight needs (bots ask it many times a tick). Same answer
-## as the base class to the bit; the script walk is the fallback.
+## as the base class to the bit.
 func line_of_sight(from: Vector3, to: Vector3) -> bool:
-	if not is_native():
-		return super.line_of_sight(from, to)
 	var offset := to - from
 	var distance := offset.length()
 	if distance <= 0.0001:
@@ -178,31 +154,27 @@ func line_of_sight(from: Vector3, to: Vector3) -> bool:
 		var t := (floor_y - from.y) / direction.y
 		if t >= 0.0 and t <= distance:
 			return false
-	if _bvh_stale:
-		prepare()
-	var i: int = _bvh.nearest(from, direction, distance) if _bvh != null else _walker.nearest(_corners, from, direction, distance)
-	return i < 0
+	prepare()
+	return _bvh == null or _bvh.nearest(from, direction, distance) < 0
 
 
 ## Every ray's world hit in one native call (struct-of-arrays): ray [code]k[/code] runs from
 ## [code]froms[k][/code] along [code]directions[k][/code] for at most [code]max_distances[k][/code].
 ## Returns [code]{kind: PackedByteArray (0 miss, 1 ground, 2 box), index: PackedInt32Array (the box, else -1),
-## t: PackedFloat64Array (distance, else limit)}[/code], or {} with the native walk off (use [method world_rays]).
+## t: PackedFloat64Array (distance, else limit)}[/code], or {} without the library.
 func world_rays_raw(
 	froms: PackedVector3Array,
 	directions: PackedVector3Array,
 	max_distances: PackedFloat64Array
 ) -> Dictionary:
-	if not is_native():
-		return {}
-	prepare()
 	if _bvh == null:
 		return {}
+	prepare()
 	return _bvh.world_rays(floor_y, froms, directions, max_distances)
 
 
-## [method _world_ray] for many rays at once: the same hit per ray, one native call for all of
-## them when the library is loaded (the script loop otherwise, also the web build's path).
+## [method _world_ray] for many rays at once: the same hit per ray, one native call for all of them.
+## Without the library every ray is a miss.
 func world_rays(
 	froms: PackedVector3Array,
 	directions: PackedVector3Array,
@@ -213,7 +185,7 @@ func world_rays(
 	var raw := world_rays_raw(froms, directions, max_distances)
 	if raw.is_empty():
 		for k in n:
-			out.append(_world_ray(froms[k], directions[k], max_distances[k]))
+			out.append(GSHitbox.Hit.new())
 		return out
 	var kind: PackedByteArray = raw["kind"]
 	var index: PackedInt32Array = raw["index"]
