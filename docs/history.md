@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # History
 
 Bugs worth recognising if they come back. The lessons that still apply are in [design.md](design.md).

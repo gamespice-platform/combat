@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # Design
 
 Why gs-combat is shaped the way it is, and why the obvious alternative is wrong in each place. The one-line rules are in [CLAUDE.md](../CLAUDE.md).
