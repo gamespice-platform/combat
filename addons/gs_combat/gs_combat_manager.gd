@@ -329,7 +329,7 @@ func limb_threshold(limb: StringName) -> float:
 ## and the same signals, so a kill feed and a scoreboard do not need a second path.
 func apply_damage(damage: GSDamage) -> GSDamage:
 	if damage != null and _shots != null:
-		_shots.call(&"apply_damage", self, damage)  # perf-lint: allow dynamic_call a native class reached by name
+		_shots.apply_damage(self, damage)
 	return damage
 
 

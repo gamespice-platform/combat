@@ -80,13 +80,7 @@ static func make(
 	p_amount: float,
 	p_type: GSDamageType
 ) -> GSDamage:
-	var d := GSDamage.new()
-	d.attacker = p_attacker
-	d.victim = p_victim
-	d.base_amount = p_amount
-	d.amount = p_amount
-	d.type = p_type
-	return d
+	return GSSimCombatShots.make_damage(p_attacker, p_victim, p_amount, p_type)
 
 
 func is_self_damage() -> bool:
