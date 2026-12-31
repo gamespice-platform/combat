@@ -62,7 +62,7 @@ signal limb_hit(entity: Node, limb: StringName, point: Vector3, amount: float, i
 var trace: GSTrace = null
 
 ## Minimum resolved damage for a hit on a limb to count, by limb name; `default` covers the rest.
-## Loaded from `limb_min_damage:` in `cfg/addons/gs-combat/*.yml` by [method setup]; assign to override.
+## Loaded from `limb_min_damage:` in `cfg/addon/gs_combat/*.yml` by [method setup]; assign to override.
 var limb_min_damage: Dictionary = {}
 
 ## Optional `func(entity: Node) -> Object`. When it returns an object with `hit(point, amount, impulse)`

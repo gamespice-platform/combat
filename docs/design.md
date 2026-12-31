@@ -101,7 +101,7 @@ gs-combat names no class outside gs-core: not gs-net, gs-weapon, gs-player-contr
 
 ## Limbs
 
-A game that cuts bodies apart (dismemberment, a crawling zombie) needs a shot resolved to a named part and a world point. `GSHitbox.limb` is that name; it is separate from `group` because a group is a damage multiplier and two hitboxes can share one while being different limbs. The trace copies it to `Hit.limb`, the manager to `GSDamage.limb`, and after damage is applied `GSCombatManager.limb_hit(entity, limb, point, amount, impulse)` fires when the resolved damage reaches `limb_min_damage[limb]` (else `default`, else 0). Thresholds are data: `limb_min_damage:` in `cfg/addons/gs-combat/*.yml`, read at setup.
+A game that cuts bodies apart (dismemberment, a crawling zombie) needs a shot resolved to a named part and a world point. `GSHitbox.limb` is that name; it is separate from `group` because a group is a damage multiplier and two hitboxes can share one while being different limbs. The trace copies it to `Hit.limb`, the manager to `GSDamage.limb`, and after damage is applied `GSCombatManager.limb_hit(entity, limb, point, amount, impulse)` fires when the resolved damage reaches `limb_min_damage[limb]` (else `default`, else 0). Thresholds are data: `limb_min_damage:` in `cfg/addon/gs_combat/*.yml`, read at setup.
 
 What a limb does is the host's. The signal is the neutral form; `limb_target_fn` is the shortcut: a callable from entity to any object with `hit(point, amount, impulse)`, so GameSpice NPC's `GSNpcLimbs` is driven without either addon naming the other. A host whose hitboxes are not tagged (its body has one capsule) can pass `damage.point` to `GSNpcLimbs.hit` itself; it resolves the region from the bones.
 
