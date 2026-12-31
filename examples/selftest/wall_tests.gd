@@ -254,7 +254,7 @@ class TestLoose extends TestPane:
 
 
 ## A world with one pane whose collider outlives its breaking, as a real one can.
-class PaneTrace extends GSTraceFlat:
+class PaneTrace extends "res://examples/selftest/every_box.gd":
 	var pane: TestPane
 	var pane_box := AABB(Vector3(-3.0, 0.0, -3.05), Vector3(6.0, 3.0, 0.1))
 	func _world_ray(from: Vector3, direction: Vector3, max_distance: float) -> GSHitbox.Hit:

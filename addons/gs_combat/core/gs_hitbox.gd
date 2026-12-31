@@ -20,6 +20,9 @@ extends Node3D
 ## The physics world is still consulted, once, for the terrain the ray might hit on
 ## the way. See [GSTracePhysics].
 
+## The geometry, in GameSpice Sim.
+static var _native: RefCounted = GSNativeHooks.make(&"GSSimCombatTrace", "no ray meets a hitbox")
+
 ## [member enabled] turned, or this box got another parent. For [GSHitboxSet], whose [member GSHitboxSet.revision] it moves.
 signal altered()
 
@@ -172,55 +175,16 @@ func effective_group() -> StringName:
 ## [param from] and [param direction] are world space; [param direction] must be unit
 ## length. [param max_distance] bounds the search.
 ##
-## The ray is transformed into the hitbox's local space rather than the shape into
-## the world, because a capsule with an arbitrary rotation has no closed form in world
-## space and a local-space one is an axis-aligned problem.
+## A ray that starts inside the shape meets it at distance zero: a muzzle inside someone's
+## hitbox is a point-blank shot.
 func intersect_ray(
 	from: Vector3,
 	direction: Vector3,
 	max_distance: float
 ) -> Hit:
-	var miss := Hit.new()
-
-	if not enabled:
-		return miss
-
-	var inverse := global_transform.affine_inverse()
-	var local_from := inverse * from
-	var local_dir := (inverse.basis * direction).normalized()
-
-	var distance := -1.0
-
-	match shape:
-		Shape.SPHERE:
-			distance = _ray_sphere(local_from, local_dir, Vector3.ZERO, radius)
-		Shape.BOX:
-			distance = _ray_box(local_from, local_dir, half_extents)
-		_:
-			distance = _ray_capsule(local_from, local_dir)
-
-	if distance < 0.0:
-		return miss
-
-	# The local direction was renormalised after the inverse basis, which rescales it
-	# whenever the hitbox is scaled. Converting the distance back through the same
-	# scale is what keeps a scaled hitbox from reporting a distance in the wrong units
-	# — and a scaled player model is the normal case, not an exotic one.
-	var local_hit := local_from + local_dir * distance
-	var world_hit := global_transform * local_hit
-	var world_distance := from.distance_to(world_hit)
-
-	if world_distance > max_distance:
-		return miss
-
 	var hit := Hit.new()
-	hit.distance = world_distance
-	hit.point = world_hit
-	hit.normal = _normal_at(local_hit).normalized()
-	hit.hitbox = self
-	hit.group = effective_group()
-	hit.limb = limb
-	hit.entity = resolve_owner()
+	if _native != null:
+		_native.call(&"box_ray", self, from, direction, max_distance, hit)  # perf-lint: allow dynamic_call one native call for the whole query
 	return hit
 
 
@@ -231,181 +195,14 @@ func intersect_ray(
 ## distance anyway, and an exact capsule-sphere test would still be an approximation
 ## of a body.
 func overlaps_sphere(centre: Vector3, sphere_radius: float) -> bool:
-	if not enabled:
-		return false
-
-	var local := global_transform.affine_inverse() * centre
-
-	match shape:
-		Shape.SPHERE:
-			return local.length() <= radius + sphere_radius
-		Shape.BOX:
-			var clamped := Vector3(
-				clampf(local.x, -half_extents.x, half_extents.x),
-				clampf(local.y, -half_extents.y, half_extents.y),
-				clampf(local.z, -half_extents.z, half_extents.z),
-			)
-			return local.distance_to(clamped) <= sphere_radius
-		_:
-			var half := maxf(0.0, height * 0.5 - radius)
-			var on_axis := Vector3(0.0, clampf(local.y, -half, half), 0.0)
-			return local.distance_to(on_axis) <= radius + sphere_radius
+	return _native != null and _native.call(&"box_overlaps", self, centre, sphere_radius)  # perf-lint: allow dynamic_call one native call for the whole query
 
 
 ## The closest point on this hitbox to [param point], in world space.
 func closest_point(point: Vector3) -> Vector3:
-	var local := global_transform.affine_inverse() * point
-	var out := local
-
-	match shape:
-		Shape.SPHERE:
-			out = local.normalized() * radius if local.length() > radius else local
-		Shape.BOX:
-			out = Vector3(
-				clampf(local.x, -half_extents.x, half_extents.x),
-				clampf(local.y, -half_extents.y, half_extents.y),
-				clampf(local.z, -half_extents.z, half_extents.z),
-			)
-		_:
-			var half := maxf(0.0, height * 0.5 - radius)
-			var on_axis := Vector3(0.0, clampf(local.y, -half, half), 0.0)
-			var offset := local - on_axis
-			if offset.length() > radius:
-				out = on_axis + offset.normalized() * radius
-
-	return global_transform * out
-
-
-# --- Intersection ----------------------------------------------------------
-
-static func _ray_sphere(
-	from: Vector3,
-	direction: Vector3,
-	centre: Vector3,
-	sphere_radius: float
-) -> float:
-	var offset := from - centre
-	var b := offset.dot(direction)
-	var c := offset.length_squared() - sphere_radius * sphere_radius
-
-	# Starting inside counts as a hit at zero. A muzzle inside someone's hitbox is a
-	# point-blank shot, and reporting a miss there is how a shotgun pressed against a
-	# chest does nothing.
-	if c <= 0.0:
-		return 0.0
-
-	var discriminant := b * b - c
-
-	if discriminant < 0.0:
-		return -1.0
-
-	var t := -b - sqrt(discriminant)
-	return t if t >= 0.0 else -1.0
-
-
-static func _ray_box(
-	from: Vector3,
-	direction: Vector3,
-	extents: Vector3
-) -> float:
-	var t_min := -INF
-	var t_max := INF
-
-	for axis in range(3):
-		var d := direction[axis]
-		var o := from[axis]
-
-		if absf(d) < 0.000001:
-			if o < -extents[axis] or o > extents[axis]:
-				return -1.0
-			continue
-
-		var t1 := (-extents[axis] - o) / d
-		var t2 := (extents[axis] - o) / d
-
-		if t1 > t2:
-			var swap := t1
-			t1 = t2
-			t2 = swap
-
-		t_min = maxf(t_min, t1)
-		t_max = minf(t_max, t2)
-
-		if t_min > t_max:
-			return -1.0
-
-	if t_max < 0.0:
-		return -1.0
-
-	return maxf(0.0, t_min)
-
-
-func _ray_capsule(from: Vector3, direction: Vector3) -> float:
-	var half := maxf(0.0, height * 0.5 - radius)
-
-	# Cylinder body, in the XZ plane, bounded to the segment on Y.
-	var dx := direction.x
-	var dz := direction.z
-	var a := dx * dx + dz * dz
-
-	var best := -1.0
-
-	if a > 0.000001:
-		var ox := from.x
-		var oz := from.z
-		var b := ox * dx + oz * dz
-		var c := ox * ox + oz * oz - radius * radius
-		var discriminant := b * b - a * c
-
-		if discriminant >= 0.0:
-			var root := sqrt(discriminant)
-			# The nearer root first, then the farther one; no array, as this runs per hitbox per trace.
-			var t := (-b - root) / a
-			var y := from.y + direction.y * t
-			if not (t >= 0.0 and y >= -half and y <= half):
-				t = (-b + root) / a
-				y = from.y + direction.y * t
-			if t >= 0.0 and y >= -half and y <= half:
-				best = t if best < 0.0 else minf(best, t)
-
-	# Caps.
-	var t_low := _ray_sphere(from, direction, Vector3(0.0, -half, 0.0), radius)
-	if t_low >= 0.0:
-		best = t_low if best < 0.0 else minf(best, t_low)
-	var t_high := _ray_sphere(from, direction, Vector3(0.0, half, 0.0), radius)
-	if t_high >= 0.0:
-		best = t_high if best < 0.0 else minf(best, t_high)
-
-	# Starting inside: distance zero, like the sphere case and for the same reason.
-	if best < 0.0:
-		var on_axis := Vector3(0.0, clampf(from.y, -half, half), 0.0)
-		if from.distance_to(on_axis) <= radius:
-			return 0.0
-
-	return best
-
-
-func _normal_at(local_point: Vector3) -> Vector3:
-	match shape:
-		Shape.SPHERE:
-			return global_transform.basis * local_point
-		Shape.BOX:
-			var scaled := Vector3(
-				local_point.x / maxf(0.0001, half_extents.x),
-				local_point.y / maxf(0.0001, half_extents.y),
-				local_point.z / maxf(0.0001, half_extents.z),
-			)
-			var axis := 0
-			for i in range(1, 3):
-				if absf(scaled[i]) > absf(scaled[axis]):
-					axis = i
-			var normal := Vector3.ZERO
-			normal[axis] = signf(scaled[axis])
-			return global_transform.basis * normal
-		_:
-			var half := maxf(0.0, height * 0.5 - radius)
-			var on_axis := Vector3(0.0, clampf(local_point.y, -half, half), 0.0)
-			return global_transform.basis * (local_point - on_axis)
+	if _native == null:
+		return point
+	return _native.call(&"box_closest", self, point)  # perf-lint: allow dynamic_call one native call for the whole query
 
 
 func describe() -> Dictionary:

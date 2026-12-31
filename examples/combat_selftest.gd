@@ -608,16 +608,17 @@ func _test_flat_trace_native() -> void:
 				same += 1
 			elif first_miss == "":
 				first_miss = "world %d ray %d: script %s %s %s, native %s %s %s" % [world, r, a.point, a.distance, a.material, b.point, b.distance, b.material]
-		var many := nat.world_rays(batch_from, batch_dir, batch_reach)
-		for r in many.size():
+		var many := nat.world_rays_raw(batch_from, batch_dir, batch_reach)
+		for r in singles.size():
 			batched += 1
 			# gd.ray adds the entity pass; with no hitbox sets it is the world ray alone.
-			if _same_hit(singles[r], many[r]):
+			var kind: int = many["kind"][r]
+			if singles[r].ok() == (kind != 0) and (kind == 0 or singles[r].distance == many["t"][r]):
 				batched_same += 1
 			elif batch_miss == "":
-				batch_miss = "world %d ray %d: script %s %s, batch %s %s" % [world, r, singles[r].point, singles[r].distance, many[r].point, many[r].distance]
+				batch_miss = "world %d ray %d: script %s, batch %d %s" % [world, r, singles[r].distance, kind, many["t"][r]]
 	_check(same == cases and hits > cases / 5, "%d random rays (%d hits): the native walk matches every box to the bit" % [cases, hits], first_miss)
-	_check(batched == cases and batched_same == batched, "%d rays in one world_rays call per world match the script's one-at-a-time hits to the bit" % batched, batch_miss)
+	_check(batched == cases and batched_same == batched, "%d rays in one world_rays_raw call per world match the script's one-at-a-time distances to the bit" % batched, batch_miss)
 	_check(los_cases > 0 and los_same == los_cases, "%d line_of_sight queries: the native answer matches the script and the ray's miss" % los_cases)
 	var t := GSTraceFlat.new().add_box(AABB(Vector3.ZERO, Vector3.ONE))
 	_check(t.is_native(), "the native walk is on when the library is loaded")

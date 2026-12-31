@@ -28,8 +28,6 @@ addons/gs_combat/core/gs_hit_group.gd::has::hot_gdscript	1
 addons/gs_combat/core/gs_hit_group.gd::multiplier::hot_gdscript	1
 addons/gs_combat/core/gs_hit_group.gd::names::hot_gdscript	5
 addons/gs_combat/core/gs_hit_group.gd::set_multiplier::hot_gdscript	1
-addons/gs_combat/core/gs_hitbox.gd::_normal_at::hot_gdscript	20
-addons/gs_combat/core/gs_hitbox.gd::_ray_capsule::hot_gdscript	31
 addons/gs_combat/core/gs_hitbox.gd::closest_point::hot_gdscript	18
 addons/gs_combat/core/gs_hitbox.gd::effective_group::hot_gdscript	1
 addons/gs_combat/core/gs_hitbox.gd::entity_owner::hot_gdscript	1
@@ -116,15 +114,9 @@ addons/gs_combat/resolve/gs_damage_rules.gd::pass_through_level::hot_gdscript	3
 addons/gs_combat/resolve/gs_damage_rules.gd::permissive::hot_gdscript	4
 addons/gs_combat/resolve/gs_damage_rules.gd::set_pass_through_level::hot_gdscript	3
 addons/gs_combat/resolve/gs_damage_rules.gd::strict::hot_gdscript	5
-addons/gs_combat/trace/gs_trace.gd::_is_excluded::hot_gdscript	9
-addons/gs_combat/trace/gs_trace.gd::_lap::hot_gdscript	5
-addons/gs_combat/trace/gs_trace.gd::hold_bounds::hot_gdscript	9
 addons/gs_combat/trace/gs_trace.gd::line_of_sight::hot_gdscript	6
-addons/gs_combat/trace/gs_trace.gd::release_bounds::hot_gdscript	1
-addons/gs_combat/trace/gs_trace_flat.gd::_box_normal::hot_gdscript	15
 addons/gs_combat/trace/gs_trace_flat.gd::add_box::hot_gdscript	7
 addons/gs_combat/trace/gs_trace_flat.gd::is_native::hot_gdscript	1
-addons/gs_combat/trace/gs_trace_flat.gd::line_of_sight::hot_gdscript	15
 addons/gs_combat/trace/gs_trace_flat.gd::prepare::hot_gdscript	10
 addons/gs_combat/trace/gs_trace_flat.gd::repack::hot_gdscript	5
 addons/gs_combat/trace/gs_trace_flat.gd::with_floor::hot_gdscript	3

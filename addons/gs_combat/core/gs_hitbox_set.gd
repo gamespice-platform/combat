@@ -17,6 +17,9 @@ extends Node3D
 
 const CHANNEL := "combat.hitboxes"
 
+## The geometry, in GameSpice Sim.
+static var _native: RefCounted = GSNativeHooks.make(&"GSSimCombatTrace", "no ray meets a hitbox set")
+
 ## The entity these belong to. Defaults to this node's parent.
 @export var owner_ref: GSNodeRef = null
 
@@ -140,56 +143,15 @@ func intersect_ray(
 	direction: Vector3,
 	max_distance: float
 ) -> GSHitbox.Hit:
-	_prune()
-	var miss := GSHitbox.Hit.new()
-
-	if not enabled or _hitboxes.is_empty():
-		return miss
-
-	if not _ray_hits_bounds(from, direction, max_distance):
-		return miss
-
-	var best: GSHitbox.Hit = miss
-
-	for box in _hitboxes:
-		var hit := box.intersect_ray(from, direction, max_distance)
-
-		if not hit.ok():
-			continue
-
-		if not best.ok():
-			best = hit
-			continue
-
-		if hit.distance < best.distance - 0.0001:
-			best = hit
-			continue
-
-		if absf(hit.distance - best.distance) <= 0.0001:
-			var challenger := box.precedence
-			var incumbent := best.hitbox.precedence
-			if challenger > incumbent:
-				best = hit
-			elif challenger == incumbent and box.damage_scale > best.hitbox.damage_scale:
-				best = hit
-
-	return best
+	var hit := GSHitbox.Hit.new()
+	if _native != null:
+		_native.call(&"set_ray", self, from, direction, max_distance, hit)  # perf-lint: allow dynamic_call one native call for the whole query
+	return hit
 
 
 ## Whether any hitbox overlaps a sphere. What splash damage tests against.
 func overlaps_sphere(centre: Vector3, radius: float) -> bool:
-	_prune()
-	if not enabled:
-		return false
-
-	if bounds_centre().distance_to(centre) > bounds_radius + radius:
-		return false
-
-	for box in _hitboxes:
-		if box.overlaps_sphere(centre, radius):
-			return true
-
-	return false
+	return _native != null and _native.call(&"set_overlaps", self, centre, radius)  # perf-lint: allow dynamic_call one native call for the whole query
 
 
 ## Whether [param point] is inside any enabled hitbox of this set.
@@ -198,18 +160,7 @@ func overlaps_sphere(centre: Vector3, radius: float) -> bool:
 ## starts inside a hitbox hits it at distance zero (see [GSHitbox]), so "does this body
 ## hold the muzzle" is the question that decides whether a shot can see past it at all.
 func contains_point(point: Vector3) -> bool:
-	_prune()
-	if not enabled:
-		return false
-
-	if bounds_centre().distance_to(point) > bounds_radius:
-		return false
-
-	for box in _hitboxes:
-		if box.overlaps_sphere(point, 0.0):
-			return true
-
-	return false
+	return overlaps_sphere(point, 0.0)
 
 
 ## The closest point on any hitbox to [param point], and its distance.
@@ -218,54 +169,19 @@ func contains_point(point: Vector3) -> bool:
 ## feet is not measured to the middle of their chest — the difference is most of a
 ## body's worth of falloff.
 func closest_point(point: Vector3) -> Vector3:
-	_prune()
-	var best := bounds_centre()
-	var best_distance := INF
-
-	for box in _hitboxes:
-		if not box.enabled:
-			continue
-		var candidate := box.closest_point(point)
-		var distance := candidate.distance_squared_to(point)
-		if distance < best_distance:
-			best_distance = distance
-			best = candidate
-
-	return best
+	if _native == null:
+		return bounds_centre()
+	return _native.call(&"set_closest", self, point)  # perf-lint: allow dynamic_call one native call for the whole query
 
 
 ## Whether a ray could hit anything of this set: enabled, has hitboxes, crosses the bounds.
 ## [method intersect_ray] misses whenever this is false, and this allocates nothing.
 func may_be_hit(from: Vector3, direction: Vector3, max_distance: float) -> bool:
-	_prune()
-	return enabled and not _hitboxes.is_empty() and _ray_hits_bounds(from, direction, max_distance)
+	return _native != null and _native.call(&"set_may_be_hit", self, from, direction, max_distance)  # perf-lint: allow dynamic_call one native call for the whole query
 
 
 func bounds_centre() -> Vector3:
 	return global_transform * bounds_offset
-
-
-func _ray_hits_bounds(
-	from: Vector3,
-	direction: Vector3,
-	max_distance: float
-) -> bool:
-	var offset := from - bounds_centre()
-	var b := offset.dot(direction)
-	var c := offset.length_squared() - bounds_radius * bounds_radius
-
-	if c <= 0.0:
-		return true
-
-	if b > 0.0:
-		return false
-
-	var discriminant := b * b - c
-
-	if discriminant < 0.0:
-		return false
-
-	return -b - sqrt(discriminant) <= max_distance
 
 
 func describe() -> Dictionary:

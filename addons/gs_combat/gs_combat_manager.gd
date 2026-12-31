@@ -37,7 +37,7 @@ var _shots: Object = ClassDB.instantiate(&"GSSimCombatShots") if ClassDB.class_e
 var _cvars: RefCounted = null
 
 ## Microseconds per part of [method resolve_shot], summed while [member phase_timers] is on (a profiler's switch;
-## off, each part costs one branch). [member GSTrace.phase_us] splits [code]pellets[/code] further.
+## off, each part costs one branch).
 const PHASES: Array[StringName] = [
 	&"validate", &"origin", &"rewind", &"exclude", &"pellets", &"splash", &"restore", &"damages", &"emit",
 ]
@@ -206,7 +206,7 @@ const CVAR_PENETRATION_SCALE := "sv_penetration_scale"
 const CVAR_PENETRATION_PLAYERS := "sv_penetration_players"
 const CVAR_RICOCHET := "sv_ricochet"
 
-## 1 reads each hitbox set's bounds centre once a shot ([method GSTrace.hold_bounds]), 0 once a ray; the hits are the same, it is the A/B switch.
+## 1 reads each hitbox set's bounds centre once a shot, 0 once a ray; the hits are the same, it is the A/B switch.
 const CVAR_BOUNDS_CACHE := "sv_combat_bounds_cache"
 
 

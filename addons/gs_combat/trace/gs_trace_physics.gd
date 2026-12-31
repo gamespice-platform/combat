@@ -11,10 +11,6 @@ const CHANNEL := "combat.trace"
 
 var _world: World3D = null
 
-## Reused across queries. One allocation per shot, times twelve pellets, times a
-## server full of players, is not free.
-var _query := PhysicsRayQueryParameters3D.new()
-
 
 static func for_world(world: World3D) -> GSTracePhysics:
 	# Not this class's own name. A script that names itself in an expression, loaded after
@@ -51,43 +47,9 @@ func _world_ray(
 	direction: Vector3,
 	max_distance: float
 ) -> GSHitbox.Hit:
-	var miss := GSHitbox.Hit.new()
-
-	if _world == null:
-		return miss
-
-	var space := _world.direct_space_state
-
-	if space == null:
-		# Outside a physics step there is no space state at all. Reporting a miss
-		# would make every wall transparent, so say so instead.
-		GSLog.warn(CHANNEL, "no space state; trace ran outside a physics step")
-		return miss
-
-	_query.from = from
-	_query.to = from + direction * max_distance
-	_query.collision_mask = collision_mask
-	_query.exclude = exclude_rids
-	_query.collide_with_areas = false
-	_query.collide_with_bodies = true
-	_query.hit_from_inside = false
-
-	var result := space.intersect_ray(_query)
-
-	if result.is_empty():
-		return miss
-
 	var hit := GSHitbox.Hit.new()
-	hit.point = result["position"]
-	hit.normal = result["normal"]
-	hit.distance = from.distance_to(hit.point)
-	hit.blocked = true
-	hit.collider = result.get("collider")
-	hit.group = GSHitGroup.GENERIC
-	if material_shape_fn.is_valid():
-		hit.material = StringName(material_shape_fn.call(result.get("collider"), int(result.get("shape", -1))))
-	elif material_fn.is_valid():
-		hit.material = StringName(material_fn.call(result.get("collider")))
+	if _native != null:
+		_native.call(&"world_ray", self, from, direction, max_distance, hit)  # perf-lint: allow dynamic_call one native call for the whole query
 	return hit
 
 

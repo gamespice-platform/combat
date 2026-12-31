@@ -1,7 +1,7 @@
 extends Node
 
-## Micro-benchmark: microseconds per world ray over N boxes, three ways: the native hierarchy one ray at a time,
-## all rays in one call as hits, and all rays in one call as columns (needs gs-sim). Run:
+## Micro-benchmark: microseconds per world ray over N boxes, two ways: the native hierarchy one ray at a time
+## and all rays in one call as columns (needs gs-sim). Run:
 ##   godot --headless --path . res://examples/world_ray_bench.tscn -- --n=300 --rays=2000 --reps=5
 
 func _ready() -> void:
@@ -36,7 +36,6 @@ func _run() -> void:
 	var native := trace.is_native()
 	trace.prepare()
 	var bvh_us := 0.0
-	var batch_us := 0.0
 	var raw_us := 0.0
 	for rep in reps:
 		if native:
@@ -45,10 +44,7 @@ func _run() -> void:
 				trace._world_ray(froms[r], dirs[r], reach[r])
 			bvh_us += float(Time.get_ticks_usec() - t0) / rays
 			t0 = Time.get_ticks_usec()
-			trace.world_rays(froms, dirs, reach)
-			batch_us += float(Time.get_ticks_usec() - t0) / rays
-			t0 = Time.get_ticks_usec()
 			trace.world_rays_raw(froms, dirs, reach)
 			raw_us += float(Time.get_ticks_usec() - t0) / rays
-	print("BENCH n=%d rays=%d native=%s us/ray: bvh %.2f  bvh-batch %.2f  bvh-batch-raw %.2f" % [n, rays, native, bvh_us / reps, batch_us / reps, raw_us / reps])
+	print("BENCH n=%d rays=%d native=%s us/ray: bvh %.2f  bvh-batch-raw %.2f" % [n, rays, native, bvh_us / reps, raw_us / reps])
 	get_tree().quit(0)
