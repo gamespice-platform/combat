@@ -61,12 +61,8 @@ addons/gs_combat/core/gs_sentry.gd::muzzle::hot_gdscript	1
 addons/gs_combat/core/gs_sentry.gd::seconds_left::hot_gdscript	1
 addons/gs_combat/core/gs_shot.gd::hit_anyone::hot_gdscript	4
 addons/gs_combat/core/gs_shot.gd::killed::hot_gdscript	5
-addons/gs_combat/core/gs_shot.gd::scatter::hot_gdscript	9
 addons/gs_combat/core/gs_shot.gd::splash_at::hot_gdscript	5
 addons/gs_combat/core/gs_shot.gd::total_damage::hot_gdscript	4
-addons/gs_combat/core/gs_spread.gd::_rotate_into::hot_gdscript	5
-addons/gs_combat/core/gs_spread.gd::hash4::hot_gdscript	1
-addons/gs_combat/core/gs_spread.gd::unit::hot_gdscript	1
 addons/gs_combat/core/gs_stomp.gd::amount::hot_gdscript	1
 addons/gs_combat/core/gs_stomp.gd::find::hot_gdscript	30
 addons/gs_combat/core/gs_stomp.gd::forget::hot_gdscript	1

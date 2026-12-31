@@ -107,6 +107,10 @@ var penetrations: Array[Dictionary] = []
 var ricochets: Array[Dictionary] = []
 
 
+## The pattern, in GameSpice Sim.
+static var _native: RefCounted = GSNativeHooks.make(&"GSSimCombatTrace", "a shot made by a script has no pellets")
+
+
 static func make(
 	p_weapon_id: StringName,
 	p_attacker: int,
@@ -127,16 +131,8 @@ static func make(
 ## on the pattern. See [GSSpread].
 func scatter() -> void:
 	pellets.clear()
-
-	var count := maxi(1, pellet_count)
-
-	for pellet in range(count):
-		if fixed_pattern:
-			pellets.append(GSSpread.fixed_cone(direction, spread, pellet, count))
-		else:
-			pellets.append(
-				GSSpread.cone(direction, spread, attacker, tick, index, pellet)
-			)
+	if _native != null:
+		_native.call(&"scatter", self)  # perf-lint: allow dynamic_call one native call for the whole shot
 
 
 ## Damage the splash does at [param distance] from its centre.

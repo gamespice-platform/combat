@@ -20,31 +20,10 @@ extends RefCounted
 ## making for the one place in a shooter where a mismatch is invisible until someone
 ## complains that a weapon "feels off".
 ##
-## [b]The mixing itself is GameSpice Core's.[/b] This file used to carry its own splitmix64,
-## with every published constant's top bit cleared so GDScript would parse it as an
-## [int] rather than a float -- a mixer that still mixed but was no longer the
-## algorithm it named. [GSRandomStream] writes those constants once, as their signed
-## 64-bit values, so they wrap exactly as the reference does. Two implementations of
-## one algorithm is one too many when the whole point is that two machines agree.
+## [b]The arithmetic is GameSpice Sim's[/b] (`gs-sim-weapon`, `shot.rs`), the same function the weapons call.
+## Without the library both patterns are the aim direction.
 
-## Mixes four integers into one well-distributed value.
-##
-## Kept as a named entry point on [GSSpread] rather than having callers reach for
-## [GSRandomStream] directly: what a weapon wants is "the scatter for this pellet of
-## this shot", and the four arguments in this order are that question. The mixing is
-## GameSpice Core's -- see [method GSRandomStream.mix4].
-static func hash4(a: int, b: int, c: int, d: int) -> int:
-	return GSRandomStream.mix4(a, b, c, d)
-
-
-## A float in [0, 1) from a hash, using the top 24 bits.
-##
-## See [method GSRandomStream.unit_from] for why the top bits and why exactly 24.
-## This once shifted a 63-bit value by 40 where 39 was needed, so one bit too few survived (23, not 24) and every value was in [0, 0.5), which made
-## a spread cone that only ever covered half a circle -- the suite still checks for
-## that, because the check is cheap and the symptom is not obviously a bug.
-static func unit(h: int) -> float:
-	return GSRandomStream.unit_from(h)
+static var _native: RefCounted = GSNativeHooks.make(&"GSSimCombatTrace", "shots do not scatter")
 
 
 ## Rotates [param direction] by a scatter of at most [param angle_degrees].
@@ -60,23 +39,9 @@ static func cone(
 	shot: int,
 	pellet: int
 ) -> Vector3:
-	if angle_degrees <= 0.0:
+	if _native == null:
 		return direction
-
-	var h := hash4(entity, tick, shot, pellet)
-	var azimuth := unit(h) * TAU
-	# The second sample must not be correlated with the first, and re-mixing the hash
-	# is cheaper than a second full hash of four inputs.
-	var radial := unit(hash4(h, pellet, shot, tick))
-
-	var max_cos := cos(deg_to_rad(angle_degrees))
-	var cos_theta := 1.0 - radial * (1.0 - max_cos)
-	var sin_theta := sqrt(maxf(0.0, 1.0 - cos_theta * cos_theta))
-
-	return _rotate_into(
-		direction,
-		Vector3(cos(azimuth) * sin_theta, sin(azimuth) * sin_theta, cos_theta)
-	)
+	return _native.call(&"cone", direction, angle_degrees, entity, tick, shot, pellet)  # perf-lint: allow dynamic_call one pellet for a script; a shot goes through GSShot.scatter
 
 
 ## A fixed pattern: [param pellet] of [param count] placed on a ring.
@@ -89,35 +54,7 @@ static func fixed_cone(
 	pellet: int,
 	count: int
 ) -> Vector3:
-	if angle_degrees <= 0.0 or count <= 1:
+	if _native == null:
 		return direction
-
-	# One pellet dead centre, the rest on a ring. A ring with no centre pellet makes a
-	# shotgun that cannot hit a distant target at all, which is a surprise the first
-	# time someone tunes one.
-	if pellet == 0:
-		return direction
-
-	var ring_count := count - 1
-	var azimuth := TAU * float(pellet - 1) / float(ring_count)
-	var theta := deg_to_rad(angle_degrees)
-
-	return _rotate_into(
-		direction,
-		Vector3(cos(azimuth) * sin(theta), sin(azimuth) * sin(theta), cos(theta))
-	)
-
-
-## Maps a vector expressed around +Z onto one expressed around [param direction].
-##
-## Builds the basis from the axis furthest from [param direction] so the cross product
-## never degenerates — picking a fixed up vector makes every shot fired straight up or
-## straight down come out along a single line, which is a bug that only appears when
-## someone shoots at the sky.
-static func _rotate_into(direction: Vector3, local: Vector3) -> Vector3:
-	var forward := direction.normalized()
-	var helper := Vector3.UP if absf(forward.y) < 0.9 else Vector3.RIGHT
-	var right := helper.cross(forward).normalized()
-	var up := forward.cross(right)
-
-	return (right * local.x + up * local.y + forward * local.z).normalized()
+	# Pellet 0 is dead centre: a ring alone cannot hit a distant target.
+	return _native.call(&"fixed_cone", direction, angle_degrees, pellet, count)  # perf-lint: allow dynamic_call one pellet for a script; a shot goes through GSShot.scatter
