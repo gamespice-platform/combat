@@ -150,6 +150,7 @@ func intersect_ray(
 
 
 ## Whether any hitbox overlaps a sphere. What splash damage tests against.
+# hot-script: hook the stock sets are tested in Rust; asked only for a subclass. Per-tick work here: WRITE IT IN RUST.
 func overlaps_sphere(centre: Vector3, radius: float) -> bool:
 	return _native != null and _native.call(&"set_overlaps", self, centre, radius)  # perf-lint: allow dynamic_call one native call for the whole query
 
@@ -159,7 +160,7 @@ func overlaps_sphere(centre: Vector3, radius: float) -> bool:
 ## What [method GSCombatManager.pass_through_sets] asks of a shot's muzzle: a ray that
 ## starts inside a hitbox hits it at distance zero (see [GSHitbox]), so "does this body
 ## hold the muzzle" is the question that decides whether a shot can see past it at all.
-func contains_point(point: Vector3) -> bool:
+func contains_point(point: Vector3) -> bool:  # hot-script: hook the stock sets are tested in Rust; asked only for a subclass. Per-tick work here: WRITE IT IN RUST.
 	return overlaps_sphere(point, 0.0)
 
 

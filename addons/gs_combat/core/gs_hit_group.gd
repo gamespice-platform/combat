@@ -52,6 +52,7 @@ func apply_dict(data: Dictionary) -> int:
 			applied += 1
 	return applied
 
+# hot-script: rules runs while a file loads. Per-tick work here: WRITE IT IN RUST.
 func set_multiplier(group: StringName, value: float) -> void:
 	_multipliers[group] = maxf(0.0, value)
 

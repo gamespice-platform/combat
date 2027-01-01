@@ -74,6 +74,7 @@ var critical: bool = false
 var context: Dictionary = {}
 
 
+# hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 static func make(
 	p_attacker: int,
 	p_victim: int,

@@ -117,6 +117,7 @@ class Hit extends RefCounted:
 	## Set on a wall face from the reverse ray (muzzle inside the wall): the face is the far side, the thickness the distance from the muzzle.
 	var inside_start: bool = false
 
+	# hot-script: hook the stock trace is native; the flag asks once where it comes to rest. Per-tick work here: WRITE IT IN RUST.
 	func ok() -> bool:
 		return distance >= 0.0
 
