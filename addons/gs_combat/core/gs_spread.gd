@@ -31,6 +31,7 @@ static var _native: RefCounted = GSNativeHooks.make(&"GSSimCombatTrace", "shots 
 ## The offset is uniform over the cone's solid angle, not over its radius — sampling
 ## the radius uniformly clusters pellets in the middle, which reads as a weapon that
 ## is more accurate than its stated spread and then abruptly is not.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 static func cone(
 	direction: Vector3,
 	angle_degrees: float,
@@ -48,6 +49,7 @@ static func cone(
 ##
 ## For weapons whose spread should be learnable rather than random — which is most
 ## competitive shotguns. Still deterministic, and cheaper than the hash.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 static func fixed_cone(
 	direction: Vector3,
 	angle_degrees: float,

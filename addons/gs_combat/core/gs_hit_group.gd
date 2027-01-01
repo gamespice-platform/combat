@@ -43,6 +43,7 @@ static func defaults() -> GSHitGroup:
 
 
 ## Overrides multipliers from data, e.g. the `hit_groups:` map of `cfg/addon/gs_combat/*.yml`. Returns how many applied.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func apply_dict(data: Dictionary) -> int:
 	var applied := 0
 	for key in data:

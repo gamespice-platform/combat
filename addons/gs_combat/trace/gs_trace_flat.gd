@@ -58,6 +58,7 @@ func add_box(box: AABB, material: StringName = &"") -> GSTraceFlat:
 
 ## Adds a wall as a box of [param thickness] between two points on the XZ plane.
 ## A test level's building block: made by hand from [AABB]s, a wall easily ends up thin in the wrong axis.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func add_wall(
 	from: Vector3,
 	to: Vector3,
@@ -113,6 +114,7 @@ func is_native() -> bool:
 	return _bvh != null
 
 
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func _world_ray(
 	from: Vector3,
 	direction: Vector3,
@@ -128,6 +130,7 @@ func _world_ray(
 ## [code]froms[k][/code] along [code]directions[k][/code] for at most [code]max_distances[k][/code].
 ## Returns [code]{kind: PackedByteArray (0 miss, 1 ground, 2 box), index: PackedInt32Array (the box, else -1),
 ## t: PackedFloat64Array (distance, else limit)}[/code], or {} without the library.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func world_rays_raw(
 	froms: PackedVector3Array,
 	directions: PackedVector3Array,

@@ -42,6 +42,7 @@ func bind_from_node(node: Node3D) -> void:
 	bind(node.get_world_3d())
 
 
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func _world_ray(
 	from: Vector3,
 	direction: Vector3,

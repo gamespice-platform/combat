@@ -138,6 +138,7 @@ func register_with(manager: Node, entity_id: int) -> void:
 ## [member GSHitbox.precedence], then to the higher damage scale. Leaving the tie to
 ## child order gives a game where headshots land about half the time and nobody can
 ## say why.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func intersect_ray(
 	from: Vector3,
 	direction: Vector3,

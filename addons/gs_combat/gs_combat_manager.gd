@@ -334,6 +334,7 @@ func apply_damage(damage: GSDamage) -> GSDamage:
 
 
 ## An explosion with no weapon behind it. A barrel, a mine, a falling ceiling.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func explode(
 	centre: Vector3,
 	radius: float,

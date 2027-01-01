@@ -50,6 +50,7 @@ var sphere_observer: Callable = Callable()
 ## [member GSHitbox.Hit.blocked] set. Returning a farther one lets shots through
 ## walls; returning nothing at all makes every wall in the game transparent to
 ## gunfire, which is the failure this base class cannot detect for you.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func _world_ray(
 	_from: Vector3,
 	_direction: Vector3,
@@ -71,6 +72,7 @@ func _world_ray(
 ##
 ## A hitbox level with a wall surface loses to the wall, and a body met through a wall the ray
 ## started inside comes back as that wall, with [member GSHitbox.Hit.inside_start] set.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func ray(
 	from: Vector3,
 	direction: Vector3,
@@ -97,6 +99,7 @@ func line_of_sight(from: Vector3, to: Vector3) -> bool:
 ## What splash damage is built on. [param require_line_of_sight] runs one
 ## [method line_of_sight] per candidate against its closest point, so a grenade on the
 ## other side of a wall does not damage through it.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func sphere_overlap(
 	centre: Vector3,
 	radius: float,

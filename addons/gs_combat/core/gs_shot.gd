@@ -111,6 +111,7 @@ var ricochets: Array[Dictionary] = []
 static var _native: RefCounted = GSNativeHooks.make(&"GSSimCombatTrace", "a shot made by a script has no pellets")
 
 
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 static func make(
 	p_weapon_id: StringName,
 	p_attacker: int,
@@ -129,6 +130,7 @@ static func make(
 ##
 ## Deterministic in every input, so a client and a server that agree on the shot agree
 ## on the pattern. See [GSSpread].
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func scatter() -> void:
 	pellets.clear()
 	if _native != null:

@@ -178,6 +178,7 @@ func effective_group() -> StringName:
 ##
 ## A ray that starts inside the shape meets it at distance zero: a muzzle inside someone's
 ## hitbox is a point-blank shot.
+# hot-script: hook the native shot path does this itself; the script is for an overridden trace or a direct call on an event. Per-tick work here: WRITE IT IN RUST.
 func intersect_ray(
 	from: Vector3,
 	direction: Vector3,
