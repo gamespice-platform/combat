@@ -22,6 +22,7 @@ static func tick_players(healths: Dictionary, players: Dictionary, combat: Node,
 
 ## One health's stock tick, for a caller that has only the one.
 # native-twin: GSSimHealths.tick_one
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func tick_one(health: Node, current_tick: int, delta: float) -> void:
 	if _native != null:
 		_native.call(&"tick_one", health, current_tick, delta)  # perf-lint: allow dynamic_call only for a health ticked by itself

@@ -181,6 +181,7 @@ func may_be_hit(from: Vector3, direction: Vector3, max_distance: float) -> bool:
 	return _native != null and _native.call(&"set_may_be_hit", self, from, direction, max_distance)  # perf-lint: allow dynamic_call one native call for the whole query
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func bounds_centre() -> Vector3:
 	return global_transform * bounds_offset
 

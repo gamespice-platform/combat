@@ -358,6 +358,7 @@ func regen_to(value: float) -> void:
 
 
 ## [member regen_delay_sec] in ticks.
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func regen_delay_ticks() -> int:
 	return int(round(regen_delay_sec * float(_tick_rate)))
 
