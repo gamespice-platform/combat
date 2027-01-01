@@ -134,22 +134,22 @@ func _test_hit_groups() -> void:
 	# The server cvars: named by the game's prefix, defaulting to the table's number, and moving it when set.
 	var made := {}
 	var cvars := groups.bind_cvars(func(name: String, value: String, _help: String, _flags: int) -> Object:
-		var cv := FakeCvar.new()
+		var cv := HitZoneCvar.new()
 		made[name] = [cv, value]
 		return cv, "t", 0)
 	_check(cvars.size() == 4 and made.has("t_head_mult") and made["t_head_mult"][1] == "4.0", "hit zone cvars carry the prefix and the table's default")
-	(made["t_head_mult"][0] as FakeCvar).changed.emit("4.0", "6")
-	(made["t_leg_mult"][0] as FakeCvar).changed.emit("0.75", "-3")
+	(made["t_head_mult"][0] as HitZoneCvar).changed.emit("4.0", "6")
+	(made["t_leg_mult"][0] as HitZoneCvar).changed.emit("0.75", "-3")
 	_close(groups.multiplier(GSHitGroup.HEAD), 6.0, "a changed cvar sets the head multiplier")
 	_close(groups.multiplier(GSHitGroup.LEG), 0.0, "and never below zero")
 	_done()
 
 
 ## A stand-in for a console variable: the signal and the clamp call the binding uses.
-class FakeCvar extends RefCounted:
+class HitZoneCvar extends RefCounted:
 	signal changed(old_value: String, new_value: String)
 
-	func with_min(_v: float) -> FakeCvar:
+	func with_min(_v: float) -> HitZoneCvar:
 		return self
 
 
