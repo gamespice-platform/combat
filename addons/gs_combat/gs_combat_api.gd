@@ -34,5 +34,7 @@ extends RefCounted
 #     (level 235).
 # 17: GSTraceFlat.native is gone: its boxes are walked by gs-sim's GSSimFlatBvh only, and a direct edit of `boxes` that
 #     changes their count is noticed by itself.
-const LEVEL := 17
-const OLDEST := 1
+# 18: Gone with the move into GameSpice Sim (needs 1129): GSSpread.hash4 and unit, GSTrace.hold_bounds, release_bounds,
+#     phase_us, phase_timers and PHASES, GSTraceFlat.world_rays.
+const LEVEL := 18
+const OLDEST := 18
