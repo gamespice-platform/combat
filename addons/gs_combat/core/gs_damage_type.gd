@@ -68,6 +68,7 @@ extends Resource
 @export var lethal_is_final: bool = true
 
 
+# hot-script: rules runs once at load or setup. Per-tick work here: WRITE IT IN RUST.
 static func make(p_id: StringName, p_display_name: String = "") -> GSDamageType:
 	var t := GSDamageType.new()
 	t.id = p_id

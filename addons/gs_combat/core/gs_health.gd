@@ -184,7 +184,7 @@ func _ready() -> void:
 ## Must match whatever drives [method tick]. Getting it wrong does not desynchronise
 ## anything — both ends would be wrong the same way — but it makes regeneration run at
 ## the wrong speed, which reads as a tuning problem rather than a wiring one.
-func set_tick_rate(rate: int) -> void:
+func set_tick_rate(rate: int) -> void:  # hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 	var held := maxi(1, rate)
 	if held != _tick_rate:
 		_tick_rate = held
@@ -197,6 +197,7 @@ func tick_rate() -> int:
 
 
 ## Back to full, alive, no armour, spawn protection running from [param tick].
+# hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 func reset(tick: int = 0) -> void:
 	health = max_health
 	armour = 0.0

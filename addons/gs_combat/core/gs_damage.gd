@@ -91,6 +91,7 @@ func is_world_damage() -> bool:
 	return attacker == 0
 
 
+# hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 func is_headshot() -> bool:
 	return hit_group == GSHitGroup.HEAD
 
