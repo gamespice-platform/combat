@@ -1,12 +1,10 @@
 # gd-native
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
-addons/gs_combat/core/gs_damage.gd::is_headshot::hot_gdscript	1
 addons/gs_combat/core/gs_damage.gd::is_self_damage::hot_gdscript	1
 addons/gs_combat/core/gs_damage.gd::is_world_damage::hot_gdscript	1
 addons/gs_combat/core/gs_damage.gd::refuse::hot_gdscript	3
 addons/gs_combat/core/gs_damage.gd::scale_by::hot_gdscript	6
 addons/gs_combat/core/gs_damage_type.gd::falloff_scale::hot_gdscript	8
-addons/gs_combat/core/gs_damage_type.gd::make::hot_gdscript	4
 addons/gs_combat/core/gs_defib.gd::check::hot_gdscript	9
 addons/gs_combat/core/gs_defib.gd::revive_health::hot_gdscript	1
 addons/gs_combat/core/gs_defib.gd::spend::hot_gdscript	2
@@ -21,7 +19,6 @@ addons/gs_combat/core/gs_health.gd::is_protected::hot_gdscript	1
 addons/gs_combat/core/gs_health.gd::regen_delay_ticks::hot_gdscript	1
 addons/gs_combat/core/gs_health.gd::regen_to::hot_gdscript	4
 addons/gs_combat/core/gs_health.gd::revive::hot_gdscript	6
-addons/gs_combat/core/gs_health.gd::set_tick_rate::hot_gdscript	5
 addons/gs_combat/core/gs_health.gd::tick_rate::hot_gdscript	1
 addons/gs_combat/core/gs_hit_group.gd::defaults::hot_gdscript	11
 addons/gs_combat/core/gs_hit_group.gd::has::hot_gdscript	1
