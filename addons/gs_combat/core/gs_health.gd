@@ -55,6 +55,8 @@ signal protection_changed
 	set(value):
 		if max_health != value:
 			max_health = value
+			if value > (1 << GSCombatNetSync.HEALTH_BITS) - 1:
+				push_warning("max_health %d is more than replication carries (%d); clients are shown the limit." % [value, (1 << GSCombatNetSync.HEALTH_BITS) - 1])
 			guard_revision += 1
 			regen_changed.emit()
 
