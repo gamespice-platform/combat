@@ -518,6 +518,15 @@ func _test_manager_validation() -> void:
 		func(_s: GSShot, reason: String) -> void: refusals.append(reason)
 	)
 
+	var unreal := _rifle_shot(1, 150, 1)
+	unreal.origin = Vector3(NAN, 1.0, 0.0)
+	unreal.direction = Vector3.FORWARD
+	unreal.tick = 150
+	unreal.scatter()
+	manager.resolve_shot(unreal)
+	_check(refusals.has("non-finite shot") and unreal.damages.is_empty(), "a shot from nowhere is refused")
+	refusals.clear()
+
 	for i in range(40):
 		var spam := _rifle_shot(1, 200 + i, i)
 		spam.origin = Vector3(0.0, 1.0, 0.0)
@@ -610,6 +619,16 @@ func _test_lag_compensation() -> void:
 	_check(restores.size() == 1, "and restored exactly once")
 	_check(shot.damages.size() == 1, "the shot hits where the shooter saw them")
 	_close(victim.position.x, 3.0, "and the world is left where it was")
+
+	# A view tick that is not a number is the present, not the oldest tick allowed.
+	rewinds.clear()
+	var unnumbered := _rifle_shot(1, 500, 3)
+	unnumbered.origin = Vector3(0.0, 1.0, 0.0)
+	unnumbered.direction = Vector3.FORWARD
+	unnumbered.tick = 500
+	unnumbered.scatter()
+	manager.resolve_shot(unnumbered, NAN)
+	_check(rewinds.is_empty(), "a non-finite view tick rewinds nothing")
 
 	# The rewind cap is a cheat bound: a client asking to go back further than the
 	# window must be clamped, not obeyed.

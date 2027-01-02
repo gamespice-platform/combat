@@ -37,13 +37,6 @@ extends GSConfig
 ## shooters have shipped with for twenty years; lower it per game for a tighter one.
 @export_range(0.0, 1000.0, 5.0) var max_rewind_ms: float = 1000.0
 
-## Extra milliseconds allowed on top of a client's measured latency.
-##
-## Covers interpolation delay and jitter. Too small and legitimate shots on
-## high-jitter connections are resolved against the wrong tick; too large and it is
-## the cap that stops mattering.
-@export_range(0.0, 500.0, 5.0) var rewind_slack_ms: float = 60.0
-
 @export_group("Validation")
 
 ## Most metres a reported muzzle may be from where the server believes the shooter
@@ -59,7 +52,7 @@ extends GSConfig
 ## thousand fire commands a tick, not a client with a fast weapon.
 @export_range(1.0, 1000.0, 1.0) var shots_per_second: float = 60.0
 
-## Refuse a shot whose tick is in the server's future.
+## Refuse a shot whose tick is negative.
 @export var reject_future_ticks: bool = true
 
 @export_group("Damage")
@@ -111,10 +104,6 @@ func validate() -> GSResult:
 		)
 
 	return GSResult.success(null)
-
-
-func rewind_slack_sec() -> float:
-	return rewind_slack_ms * 0.001
 
 
 func max_rewind_sec() -> float:
